@@ -5,6 +5,9 @@ GLES2 backend, shared offline/runtime shader translator and rendering
 extensions used by Universal Proxy. Keep `master` tracking upstream and
 merge upstream changes into this branch before updating the consumer SHA.
 
+See [Raspberry Pi rendering performance by commit](raspberry-pi-performance.md)
+for fork-specific speedups, coverage and measurement limits.
+
 Initialize the pinned evaluator with
 `git submodule update --init vendor/projectm-eval`. The mesh evaluator
 reads its internal expression trees, so this branch builds the bundled
