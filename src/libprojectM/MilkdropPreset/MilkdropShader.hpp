@@ -143,6 +143,7 @@ private:
     bool m_supportsDirectOutput{false};
     bool m_writesAllPixels{false};
     bool m_samplesNative{false};
+    bool m_texelOffsets{false};
     bool m_loadedFromCache{false};             //!< True if the GLSL code came from the shader cache.
 
     PresetShaderTranslator::SamplerReferences m_samplers;                      //!< All sampler names referenced in the shader code and the blur level.
