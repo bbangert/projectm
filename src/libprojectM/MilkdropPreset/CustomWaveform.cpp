@@ -191,6 +191,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
         Renderer::BlendMode::Set(true, Renderer::BlendMode::Function::SourceAlpha, Renderer::BlendMode::Function::OneMinusSourceAlpha);
     }
 
+#ifdef PROJECTM_LINE_AA
     if (!m_useDots && DrawAntialiased())
     {
         Renderer::Shader::Unbind();
@@ -198,6 +199,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
         return;
     }
 
+#endif
     auto shader = m_presetState.untexturedShader.lock();
     shader->Bind();
     shader->SetUniformMat4x4("vertex_transformation", PresetState::orthogonalProjection);
@@ -254,6 +256,7 @@ void CustomWaveform::Draw(const PerFrameContext& presetPerFrameContext)
     Renderer::BlendMode::SetBlendActive(false);
 }
 
+#ifdef PROJECTM_LINE_AA
 // Expand the smoothed centerline in feedback pixels. Adjacent segments
 // share a pair of vertices so additive blending does not double each join.
 bool CustomWaveform::DrawAntialiased()
@@ -350,6 +353,7 @@ void main() {
     return true;
 }
 
+#endif
 void CustomWaveform::LoadPerFrameEvaluationVariables(const PerFrameContext& presetPerFrameContext)
 {
     m_perFrameContext.LoadStateVariables(m_presetState, presetPerFrameContext, *this);

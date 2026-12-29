@@ -1,21 +1,19 @@
 #include <gtest/gtest.h>
 
-#include <MilkdropPreset/MilkdropShader.hpp>
+#include <MilkdropPreset/PresetShaderTranslator.hpp>
 
 #include <string>
 
-using libprojectM::MilkdropPreset::MilkdropShader;
+namespace Translator = libprojectM::MilkdropPreset::PresetShaderTranslator;
 
-// These tests call the actual MilkdropShader::PreprocessPresetShader() (no GL context required),
+// These tests call the actual Translator::PreprocessPresetShader() (no GL context required),
 // unlike MilkdropShaderCommentParsingTest.cpp, which tests a copy of the logic.
 
 namespace {
 
-auto Preprocess(MilkdropShader::ShaderType type, const std::string& code) -> std::string
+auto Preprocess(Translator::Stage type, const std::string& code) -> std::string
 {
-    std::string program = code;
-    MilkdropShader::PreprocessPresetShader(program, type);
-    return program;
+    return Translator::PreprocessPresetShader(type, Translator::RuntimeTarget(), code);
 }
 
 } // namespace
@@ -41,7 +39,7 @@ TEST(MilkdropShaderPreprocess, RemovesSamplerStateBlocks)
         "    ret = tex2D(sampler_grad, uv).xyz + tex2D(sampler_grad2, uv).xyz;\n"
         "}\n";
 
-    const std::string result = Preprocess(MilkdropShader::ShaderType::CompositeShader, code);
+    const std::string result = Preprocess(Translator::Stage::Composite, code);
 
     EXPECT_EQ(result.find("sampler_state"), std::string::npos) << result;
     EXPECT_EQ(result.find("AddressU"), std::string::npos) << result;
@@ -61,13 +59,14 @@ TEST(MilkdropShaderPreprocess, KeepsCommentedSamplerStateAndRemovesRealOne)
         "    ret = tex2D(sampler_b, uv).xyz;\n"
         "}\n";
 
-    const std::string result = Preprocess(MilkdropShader::ShaderType::WarpShader, code);
+    const std::string result = Preprocess(Translator::Stage::Warp, code);
 
     EXPECT_NE(result.find("Filter = POINT"), std::string::npos) << result;
     EXPECT_EQ(result.find("Filter = LINEAR"), std::string::npos) << result;
     EXPECT_EQ(result.find("shader_body"), std::string::npos) << result;
     EXPECT_NE(result.find("void PS("), std::string::npos) << result;
-    EXPECT_NE(result.find("_mv_tex_coords.xy = _uv.xy;"), std::string::npos) << result;
+    EXPECT_EQ(result.find("_mv_tex_coords.xy = _uv.xy;") != std::string::npos,
+              Translator::RuntimeTarget() != Translator::Target::GlslEs100) << result;
     EXPECT_NE(result.find("ret = tex2D(sampler_b, uv).xyz;"), std::string::npos) << result;
 }
 
@@ -84,7 +83,7 @@ TEST(MilkdropShaderPreprocess, MalformedSamplerStateDoesNotRemoveUnrelatedCode)
         "    ret = b;\n"
         "}\n";
 
-    const std::string result = Preprocess(MilkdropShader::ShaderType::CompositeShader, code);
+    const std::string result = Preprocess(Translator::Stage::Composite, code);
 
     EXPECT_NE(result.find("float b = 2.0;"), std::string::npos) << result;
     EXPECT_NE(result.find("struct S { float v; };"), std::string::npos) << result;
@@ -99,7 +98,7 @@ TEST(MilkdropShaderPreprocess, WithoutSamplerStateIsUnaffected)
         "    ret = tex2D(sampler_main, uv).xyz;\n"
         "}\n";
 
-    const std::string result = Preprocess(MilkdropShader::ShaderType::CompositeShader, code);
+    const std::string result = Preprocess(Translator::Stage::Composite, code);
 
     EXPECT_EQ(result.find("shader_body"), std::string::npos) << result;
     EXPECT_NE(result.find("void PS("), std::string::npos) << result;

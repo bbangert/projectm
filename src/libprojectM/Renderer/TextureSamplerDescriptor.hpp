@@ -105,7 +105,7 @@ public:
      * @param volume True for a volume (3D) texture.
      * @return The sampler declaration for use in the preset HLSL shaders.
      */
-    static auto SamplerDeclaration(const std::string& samplerName, bool volume) -> std::string;
+    static auto SamplerDeclaration(const std::string& samplerName, bool volume, bool prefix = true) -> std::string;
 
     /**
      * @brief Returns the HLSL texsize declaration for a texture size name.

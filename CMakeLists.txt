@@ -20,7 +20,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 # General build options
 option(ENABLE_SYSTEM_GLM "Enable use of system-install GLM library" OFF)
-option(ENABLE_SYSTEM_PROJECTM_EVAL "Enable use of a system-installed/external projectM-eval library" ON)
+# Mesh acceleration reads evaluator internals available only in the pinned submodule.
+set(ENABLE_SYSTEM_PROJECTM_EVAL OFF)
 option(ENABLE_DEBUG_POSTFIX "Add \"d\" (by default) after library names for debug builds." ON)
 option(ENABLE_PLAYLIST "Enable building the playlist management library" ON)
 option(ENABLE_BOOST_FILESYSTEM "Force the use of boost::filesystem, even if the compiler supports C++17." OFF)

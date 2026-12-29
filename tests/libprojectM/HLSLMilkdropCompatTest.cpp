@@ -4,7 +4,7 @@
 #include <HLSLParser.h>
 #include <HLSLTree.h>
 
-#include <MilkdropPreset/MilkdropShader.hpp>
+#include <MilkdropPreset/PresetShaderTranslator.hpp>
 
 #include <cstring>
 #include <string>
@@ -124,7 +124,7 @@ TEST(HLSLMilkdropCompat, SamplerWordInCommentKeepsNextLine)
         "float4 texsize_pw_main;\n"
         "ret = mfnoise;\n";
 
-    libprojectM::MilkdropPreset::MilkdropShader::RemoveSamplerAndTexSizeDeclarations(program);
+    libprojectM::MilkdropPreset::PresetShaderTranslator::RemoveSamplerAndTexSizeDeclarations(program);
 
     EXPECT_NE(program.find("float mfnoise = tex2D(sampler_noise_hq, uv);"), std::string::npos) << program;
     EXPECT_EQ(program.find("sampler sampler_pw_main;"), std::string::npos) << program;

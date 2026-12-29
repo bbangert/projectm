@@ -17,6 +17,9 @@ class PresetFileParser;
  */
 namespace PresetShaderTranslator {
 
+auto FindUnprefixedSamplers(const std::string& code) -> std::set<std::string>;
+void RemoveSamplerAndTexSizeDeclarations(std::string& program);
+
 /**
  * @brief Preset shader stage.
  */
@@ -53,6 +56,7 @@ struct StageSources
 struct SamplerReferences
 {
     std::set<std::string> names; //!< Sampler names without the "sampler_" prefix. Always contains "main".
+    std::set<std::string> unprefixed; //!< Explicit declarations without sampler_.
     int blurLevel{0};            //!< Highest blur level used, 0 to 3.
 };
 

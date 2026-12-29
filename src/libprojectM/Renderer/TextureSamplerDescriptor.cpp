@@ -83,7 +83,7 @@ auto TextureSamplerDescriptor::SamplerDeclaration() const -> std::string
         return {};
     }
 
-    return SamplerDeclaration(m_samplerName, m_texture->IsVolume());
+    return SamplerDeclaration(m_samplerName, m_texture->IsVolume(), m_prefixSampler);
 }
 
 auto TextureSamplerDescriptor::TexSizeDeclaration() const -> std::string
@@ -96,16 +96,20 @@ auto TextureSamplerDescriptor::TexSizeDeclaration() const -> std::string
     return TexSizeDeclaration(m_sizeName);
 }
 
-auto TextureSamplerDescriptor::SamplerDeclaration(const std::string& samplerName, bool volume) -> std::string
+auto TextureSamplerDescriptor::SamplerDeclaration(const std::string& samplerName, bool volume, bool prefix) -> std::string
 {
     std::string declaration = "uniform ";
     if (volume)
     {
-        declaration.append("sampler3D sampler_");
+        declaration.append("sampler3D ");
     }
     else
     {
-        declaration.append("sampler2D sampler_");
+        declaration.append("sampler2D ");
+    }
+    if (prefix)
+    {
+        declaration.append("sampler_");
     }
     declaration.append(samplerName);
     declaration.append(";\n");
@@ -114,7 +118,7 @@ auto TextureSamplerDescriptor::SamplerDeclaration(const std::string& samplerName
     // E.g. "sampler_rand00" if a sampler "sampler_rand00_smalltiled" was declared
     if (samplerName.substr(0, 4) == "rand" && samplerName.length() > 7 && samplerName.at(6) == '_')
     {
-        declaration.append("uniform sampler2D sampler_");
+        declaration.append(prefix ? "uniform sampler2D sampler_" : "uniform sampler2D ");
         declaration.append(samplerName.substr(0, 6));
         declaration.append(";\n");
     }

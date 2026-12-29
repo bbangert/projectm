@@ -219,3 +219,11 @@ endif()
 set_target_properties(MilkdropPreset PROPERTIES
         FOLDER libprojectM
         )
+
+option(PROJECTM_TEXEL_OFFSETS "Precompute constant sampling offsets in folded GLES3 shaders" OFF)
+option(PROJECTM_LINE_AA "Use analytic coverage for custom GLES3 waveform lines" OFF)
+if(USE_GLES AND NOT USE_GLES2)
+    target_compile_definitions(MilkdropPreset PRIVATE
+        $<$<BOOL:${PROJECTM_TEXEL_OFFSETS}>:PROJECTM_TEXEL_OFFSETS>
+        $<$<BOOL:${PROJECTM_LINE_AA}>:PROJECTM_LINE_AA>)
+endif()

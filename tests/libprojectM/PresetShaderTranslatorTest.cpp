@@ -97,7 +97,7 @@ TEST(PresetShaderTranslator, CacheKeyDefinition)
 
     // Spelled out here so a format change is a deliberate test change, as it invalidates every
     // pre-translated shader pack.
-    std::string input = "projectM preset shader cache v1\n";
+    std::string input = "projectM preset shader cache v2\n";
     input += std::string("translator ") + Translator::TranslatorVersion() + "\n";
     input += "target es100\nstage comp\n";
     input += "samplers " + std::to_string(declarations.samplers.size()) + "\n";
@@ -146,4 +146,12 @@ TEST(PresetShaderTranslator, ReadCachedShaderMissingFile)
     std::string glsl = "unchanged";
     EXPECT_FALSE(Translator::ReadCachedShader("/nonexistent-projectm-cache", "0000", glsl));
     EXPECT_EQ(glsl, "unchanged");
+}
+
+TEST(PresetShaderTranslator, PrefixedAndBareSamplerCanShareTexture)
+{
+    std::map<int, std::string> randomSlots;
+    const auto declarations = Declarations("sampler noise_lq;\nshader_body { ret = tex2D(noise_lq, uv).xyz + tex2D(sampler_noise_lq, uv).xyz; }", randomSlots);
+    EXPECT_EQ(declarations.samplers.count("uniform sampler2D noise_lq;\n"), 1u);
+    EXPECT_EQ(declarations.samplers.count("uniform sampler2D sampler_noise_lq;\n"), 1u);
 }

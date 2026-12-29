@@ -73,51 +73,62 @@ void MilkdropShader::LoadCode(const std::string& presetShaderCode)
 void MilkdropShader::LoadTexturesAndCompile(PresetState& presetState)
 {
     // Now request the textures and descriptors from the texture manager.
-    // UpdateMaxBlurLevel() may insert blur sampler names while iterating, which std::set allows.
-    for (const auto& name : m_samplers.names)
+    for (const auto* group : {&m_samplers.names, &m_samplers.unprefixed})
     {
-        auto const samplerClass = PresetShaderTranslator::ClassifySampler(name);
-        switch (samplerClass.kind)
+        const auto first = m_textureSamplerDescriptors.size();
+        for (const auto& name : *group)
         {
-            case PresetShaderTranslator::SamplerKind::Main: {
-                Renderer::TextureSamplerDescriptor desc(presetState.mainTexture.lock(),
-                                                        presetState.renderContext.textureManager->GetSampler(name),
-                                                        name,
-                                                        "main");
-                m_mainTextureDescriptors.push_back(std::move(desc));
-                continue;
-            }
-
-            case PresetShaderTranslator::SamplerKind::Blur:
-                UpdateMaxBlurLevel(static_cast<BlurTexture::BlurLevel>(samplerClass.blurLevel));
-                continue;
-
-            case PresetShaderTranslator::SamplerKind::Random: {
-                // First look up the random texture index in the preset state so the texture matches between warp and composite shaders
-                int const randomSlot = samplerClass.randomSlot;
-                if (presetState.randomTextureDescriptors.find(randomSlot) != presetState.randomTextureDescriptors.end())
-                {
-                    // Use existing texture descriptor.
-                    m_textureSamplerDescriptors.push_back(presetState.randomTextureDescriptors.at(randomSlot));
+            auto const samplerClass = PresetShaderTranslator::ClassifySampler(name);
+            switch (samplerClass.kind)
+            {
+                case PresetShaderTranslator::SamplerKind::Main: {
+                    Renderer::TextureSamplerDescriptor desc(presetState.mainTexture.lock(),
+                                                            presetState.renderContext.textureManager->GetSampler(name),
+                                                            name,
+                                                            "main");
+                    m_mainTextureDescriptors.push_back(std::move(desc));
                     continue;
                 }
 
-                // Slot empty, request a new random texture.
-                auto desc = presetState.renderContext.textureManager->GetRandomTexture(name);
+                case PresetShaderTranslator::SamplerKind::Blur:
+                    UpdateMaxBlurLevel(static_cast<BlurTexture::BlurLevel>(samplerClass.blurLevel));
+                    continue;
 
-                // Also store a copy in preset state!
-                presetState.randomTextureDescriptors.insert({randomSlot, desc});
+                case PresetShaderTranslator::SamplerKind::Random: {
+                    // First look up the random texture index in the preset state so the texture matches between warp and composite shaders
+                    int const randomSlot = samplerClass.randomSlot;
+                    if (presetState.randomTextureDescriptors.find(randomSlot) != presetState.randomTextureDescriptors.end())
+                    {
+                        // Use existing texture descriptor.
+                        m_textureSamplerDescriptors.push_back(presetState.randomTextureDescriptors.at(randomSlot));
+                        continue;
+                    }
 
-                m_textureSamplerDescriptors.push_back(std::move(desc));
-                continue;
+                    // Slot empty, request a new random texture.
+                    auto desc = presetState.renderContext.textureManager->GetRandomTexture(name);
+
+                    // Also store a copy in preset state!
+                    presetState.randomTextureDescriptors.insert({randomSlot, desc});
+
+                    m_textureSamplerDescriptors.push_back(std::move(desc));
+                    continue;
+                }
+
+                case PresetShaderTranslator::SamplerKind::Texture:
+                    break;
             }
 
-            case PresetShaderTranslator::SamplerKind::Texture:
-                break;
+            auto desc = presetState.renderContext.textureManager->GetTexture(name);
+            m_textureSamplerDescriptors.push_back(std::move(desc));
         }
 
-        auto desc = presetState.renderContext.textureManager->GetTexture(name);
-        m_textureSamplerDescriptors.push_back(std::move(desc));
+        if (group == &m_samplers.unprefixed)
+        {
+            for (auto index = first; index < m_textureSamplerDescriptors.size(); ++index)
+            {
+                m_textureSamplerDescriptors[index].PrefixSampler(false);
+            }
+        }
     }
 
     // Now that we have the textures, transpile the code.
@@ -185,12 +196,14 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
                                       blurMin[2],
                                       blurMin[0],
                                       blurMax[0]});
+#ifdef PROJECTM_TEXEL_OFFSETS
     if (m_texelOffsets)
     {
         const float x = 1.0f / static_cast<float>(presetState.renderContext.viewportSizeX);
         const float y = 1.0f / static_cast<float>(presetState.renderContext.viewportSizeY);
         m_shader.SetUniformFloat4("pmTexelOffsets", {4 * x, 4 * y, 12 * x, 12 * y});
     }
+#endif
     m_shader.SetUniformFloat4("_c7", {presetState.renderContext.viewportSizeX,
                                       presetState.renderContext.viewportSizeY,
                                       1.0f / static_cast<float>(presetState.renderContext.viewportSizeX),
@@ -404,6 +417,7 @@ auto MilkdropShader::MaxBlurLevel() const -> BlurTexture::BlurLevel
     return static_cast<BlurTexture::BlurLevel>(m_samplers.blurLevel);
 }
 
+#ifdef PROJECTM_TEXEL_OFFSETS
 // Hoist only known, positive multiples of the feedback texel size.
 // Match the pinned translator's spelling. Leave dynamic distances alone.
 static bool FoldTexelOffsets(std::string& source)
@@ -440,6 +454,7 @@ static bool FoldTexelOffsets(std::string& source)
     return changed;
 }
 
+#endif
 // Transform the final GLSL in memory, including cached translations.
 // Only change direct, filtered reads of main. Preserve arbitrary UV
 // arithmetic, other textures, blur and the motion-vector coordinates.
@@ -544,6 +559,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, const s
         auto native = glsl;
         if (FoldMainSamples(native, m_samplers.names))
         {
+#ifdef PROJECTM_TEXEL_OFFSETS
             if (native.find("mult0((_c7).zw,vec2 (") != std::string::npos)
             {
                 auto offsets = native;
@@ -562,6 +578,7 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, const s
                     }
                 }
             }
+#endif
             try
             {
                 m_shader.CompileProgram(vertex, native, true);

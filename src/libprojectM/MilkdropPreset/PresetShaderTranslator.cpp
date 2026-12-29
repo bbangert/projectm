@@ -25,7 +25,7 @@ namespace PresetShaderTranslator {
 
 namespace {
 
-const std::regex samplerDeclaration("sampler(2D|3D|)(\\s+|\\().*");
+static const std::regex samplerDeclaration("sampler(2D|3D|)([ \\t]+|\\().*");
 const std::regex texSizeDeclaration("float4\\s+texsize_.*");
 
 auto StageTypeString(Stage stage) -> std::string
@@ -153,6 +153,38 @@ auto ReadStageSources(PresetFileParser& parsedFile) -> StageSources
     return sources;
 }
 
+auto FindUnprefixedSamplers(const std::string& code) -> std::set<std::string>
+{
+    static const std::regex unprefixedSamplerDeclaration(R"(\bsampler(?:2D|3D)?\s+([A-Za-z_][A-Za-z0-9_]*)\s*;)");
+
+    std::set<std::string> names;
+    for (auto match = std::sregex_iterator(code.begin(), code.end(), unprefixedSamplerDeclaration);
+         match != std::sregex_iterator();
+         ++match)
+    {
+        std::string name = (*match)[1].str();
+        if (name.compare(0, 8, "sampler_") != 0)
+        {
+            names.insert(std::move(name));
+        }
+    }
+
+    return names;
+}
+
+void RemoveSamplerAndTexSizeDeclarations(std::string& program)
+{
+    // Remove previous shader declarations
+    // ToDo: Quite some presets declare a sampler_state{} struct to change the wrap mode.
+    //       The below code causes invalid syntax as it leaves part of the expression.
+    //       Leaving it in causes HLSLParser to add "sampler_XYZ = sampler2D( <unknown expression> );"
+    //       in the main() function, which is also bad...
+    Utils::EraseRegexMatches(program, "sampler", samplerDeclaration);
+
+    // Remove previous texsize declarations
+    Utils::EraseRegexMatches(program, "float4", texSizeDeclaration);
+}
+
 auto GetReferencedSamplers(const std::string& code) -> SamplerReferences
 {
     SamplerReferences references;
@@ -163,6 +195,15 @@ auto GetReferencedSamplers(const std::string& code) -> SamplerReferences
 
     // Strip comments so that commented-out sampler/texsize declarations are not matched.
     std::string const stripped = Utils::StripComments(code);
+
+    for (const auto& name : FindUnprefixedSamplers(stripped))
+    {
+        const auto baseName = Utils::ToLower(name.length() > 3 && name.at(2) == '_' ? name.substr(3) : name);
+        if (baseName != "main" && baseName != "blur1" && baseName != "blur2" && baseName != "blur3")
+        {
+            references.unprefixed.insert(name);
+        }
+    }
 
     // Search for sampler usage
     auto found = stripped.find("sampler_", 0);
@@ -315,36 +356,39 @@ auto OfflineDeclarations(SamplerReferences& references, std::map<int, std::strin
 
     Declarations declarations;
 
-    // Iterates the live set like MilkdropShader does; RaiseBlurLevel may insert while iterating.
-    for (auto it = references.names.begin(); it != references.names.end(); ++it)
+    // Match runtime slot assignment order. Blur declarations are emitted below.
+    for (const auto* group : {&references.names, &references.unprefixed})
     {
-        std::string const name = *it;
-        auto const samplerClass = ClassifySampler(name);
-        switch (samplerClass.kind)
+        for (const auto& name : *group)
         {
-            case SamplerKind::Main:
-                declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(name, false));
-                declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration("main"));
-                break;
+            bool const prefix = group == &references.names;
+            auto const samplerClass = ClassifySampler(name);
+            switch (samplerClass.kind)
+            {
+                case SamplerKind::Main:
+                    declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(name, false));
+                    declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration("main"));
+                    break;
 
-            case SamplerKind::Blur:
-                RaiseBlurLevel(references, samplerClass.blurLevel);
-                break;
+                case SamplerKind::Blur:
+                    RaiseBlurLevel(references, samplerClass.blurLevel);
+                    break;
 
-            case SamplerKind::Random: {
-                // The first shader requesting a slot determines the sampler name of the slot.
-                auto const slot = randomSlotNames.emplace(samplerClass.randomSlot, name).first;
-                declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(slot->second, false));
-                declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration(slot->second));
-                break;
-            }
+                case SamplerKind::Random: {
+                    // The first shader requesting a slot determines the sampler name of the slot.
+                    auto const slot = randomSlotNames.emplace(samplerClass.randomSlot, name).first;
+                    declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(slot->second, false, prefix));
+                    declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration(slot->second));
+                    break;
+                }
 
-            case SamplerKind::Texture: {
-                std::string const unqualifiedName = UnqualifiedTextureName(name);
-                bool const volume = unqualifiedName == "noisevol_lq" || unqualifiedName == "noisevol_hq";
-                declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(name, volume));
-                declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration(unqualifiedName));
-                break;
+                case SamplerKind::Texture: {
+                    std::string const unqualifiedName = UnqualifiedTextureName(name);
+                    bool const volume = unqualifiedName == "noisevol_lq" || unqualifiedName == "noisevol_hq";
+                    declarations.samplers.insert(TextureSamplerDescriptor::SamplerDeclaration(name, volume, prefix));
+                    declarations.texSizes.insert(TextureSamplerDescriptor::TexSizeDeclaration(unqualifiedName));
+                    break;
+                }
             }
         }
     }
@@ -378,6 +422,8 @@ auto PreprocessPresetShader(Stage stage, Target target, const std::string& code)
     found = stripped.find("sampler_state");
     while (found != std::string::npos)
     {
+        auto const samplerStatePos = found;
+
         // Now go backwards and find the assignment
         found = stripped.rfind('=', found);
         auto startPos = found;
@@ -386,9 +432,12 @@ auto PreprocessPresetShader(Stage stage, Target target, const std::string& code)
         found = stripped.find('}', found);
         found = stripped.find(';', found);
 
-        if (found != std::string::npos)
+        // Only remove the range if it actually contains this sampler_state, so unrelated code is never removed.
+        if (startPos != std::string::npos && found != std::string::npos && found > samplerStatePos)
         {
-            stripped.replace(startPos, found - startPos, "");
+            // Remove the block from the actual program, then re-strip so positions keep mapping 1:1.
+            program.replace(startPos, found - startPos, "");
+            stripped = Utils::StripComments(program);
         }
         else
         {
@@ -399,9 +448,7 @@ auto PreprocessPresetShader(Stage stage, Target target, const std::string& code)
         found = stripped.find("sampler_state");
     }
 
-    // ESSL 1.00 has a single fragment output, so the warp shader writes no motion vector u/v coords.
     bool const warpWritesMotionVectors = target != Target::GlslEs100;
-
     // replace shader_body with entry point function
     // Use the stripped copy so a commented-out shader_body is not matched.
     found = stripped.find("shader_body");
@@ -573,15 +620,7 @@ auto TranslateToGlsl(Stage stage, Target target, const std::string& preprocessed
         throw TranslateError(stage, "Preprocessing failed: " + firstError());
     }
 
-    // Remove previous shader declarations
-    // ToDo: Quite some presets declare a sampler_state{} struct to change the wrap mode.
-    //       The below code causes invalid syntax as it leaves part of the expression.
-    //       Leaving it in causes HLSLParser to add "sampler_XYZ = sampler2D( <unknown expression> );"
-    //       in the main() function, which is also bad...
-    Utils::EraseRegexMatches(sourcePreprocessed, "sampler", samplerDeclaration);
-
-    // Remove previous texsize declarations
-    Utils::EraseRegexMatches(sourcePreprocessed, "float4", texSizeDeclaration);
+    RemoveSamplerAndTexSizeDeclarations(sourcePreprocessed);
 
     // Now insert the sampler and texsize declarations on top.
     for (const auto& texSizeDecl : declarations.texSizes)
@@ -626,7 +665,7 @@ auto CacheKey(Stage stage, Target target, const std::string& preprocessedCode,
               const Declarations& declarations) -> std::string
 {
     // Each field is length- or count-prefixed, so different inputs can't produce the same text.
-    std::string keyInput = "projectM preset shader cache v1\n";
+    std::string keyInput = "projectM preset shader cache v2\n";
     keyInput.append("translator ").append(TranslatorVersion()).append("\n");
     keyInput.append("target ").append(TargetName(target)).append("\n");
     keyInput.append("stage ").append(StageName(stage)).append("\n");
