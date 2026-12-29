@@ -920,6 +920,8 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.progress = static_cast<float>(m_timeKeeper->PresetProgressA());
     ctx.fps = static_cast<float>(m_targetFps);
     ctx.frame = m_frameCount;
+    ctx.foldFlips = (m_feedbackOptions & 8) != 0;
+    ctx.flipDraws = &m_flipDraws;
     ctx.cacheFlip = (m_feedbackOptions & 1) != 0;
     ctx.omitUnusedVectors = (m_feedbackOptions & 2) != 0;
     ctx.retainGeometry = (m_feedbackOptions & 4) != 0;

@@ -28,6 +28,9 @@ void VideoEcho::Draw()
         aspectMultX = 1.0f / aspect;
     }
 
+    // Reflect the output geometry as well as the source UVs. Keep corner
+    // colours attached to their original vertices, including echo redraws.
+    if (m_presetState.renderContext.foldFlips) aspectMultY = -aspectMultY;
     float const fOnePlusInvWidth = 1.0f + 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeX);
     float const fOnePlusInvHeight = 1.0f + 1.0f / static_cast<float>(m_presetState.renderContext.viewportSizeY);
     m_echoMesh.Vertices().Set({{-fOnePlusInvWidth * aspectMultX, fOnePlusInvHeight * aspectMultY},
@@ -126,6 +129,9 @@ void VideoEcho::DrawVideoEcho()
             }
         }
 
+        if (m_presetState.renderContext.foldFlips)
+            for (int i = 0; i < 4; ++i) m_echoMesh.UVs()[i].SetV(1.0f - m_echoMesh.UVs()[i].V());
+
         float const mix = (pass == 1) ? videoEchoAlpha : 1.0f - videoEchoAlpha;
         for (int vertex = 0; vertex < 4; vertex++)
         {
@@ -184,6 +190,9 @@ void VideoEcho::DrawGammaAdjustment()
                           {1.0f, 1.0f}});
 
     Renderer::BlendMode::Set(true, Renderer::BlendMode::Function::One, Renderer::BlendMode::Function::Zero);
+
+    if (m_presetState.renderContext.foldFlips)
+        for (int i = 0; i < 4; ++i) m_echoMesh.UVs()[i].SetV(1.0f - m_echoMesh.UVs()[i].V());
 
     auto const gammaAdj = m_presetState.gammaAdj;
     int const redrawCount = static_cast<int>(gammaAdj - 0.0001f) + 1;

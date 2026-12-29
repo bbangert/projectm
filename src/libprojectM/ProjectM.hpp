@@ -171,6 +171,7 @@ public:
      */
     void SetTextureLoadCallback(Renderer::TextureLoadCallback callback);
 
+    auto FlipDraws() const -> uint32_t { return m_flipDraws; }
     void SetFeedbackOptions(uint32_t options) { m_feedbackOptions = options; }
     void RenderFrame(uint32_t targetFramebufferObject = 0, uint32_t* borrowed = nullptr, Renderer::FrameTrial* trial = nullptr);
 
@@ -442,6 +443,7 @@ private:
     Renderer::TextureLoadCallback m_textureLoadCallback; //!< Optional callback for loading textures from non-filesystem sources.
 
     /** Timing information */
+    uint32_t m_flipDraws{0};
     uint32_t m_feedbackOptions{0};
     int m_frameCount{0}; //!< Rendered frame count since start
 

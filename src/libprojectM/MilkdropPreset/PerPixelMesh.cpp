@@ -382,6 +382,7 @@ void PerPixelMesh::WarpedBlit(const PresetState& presetState,
         perPixelMeshShader->Bind();
         perPixelMeshShader->SetUniformMat4x4("vertex_transformation", PresetState::orthogonalProjection);
         perPixelMeshShader->SetUniformInt("texture_sampler", 0);
+        perPixelMeshShader->SetUniformInt("native_main", presetState.nativeWarp);
         perPixelMeshShader->SetUniformFloat4("aspect", {presetState.renderContext.aspectX,
                                                         presetState.renderContext.aspectY,
                                                         presetState.renderContext.invAspectX,

@@ -92,13 +92,13 @@ Shader::~Shader()
 }
 
 void Shader::CompileProgram(const std::string& vertexShaderSource,
-                            const std::string& fragmentShaderSource)
+                            const std::string& fragmentShaderSource, bool speculative)
 {
-    auto vertexShader = CompileShader(vertexShaderSource, GL_VERTEX_SHADER);
+    auto vertexShader = CompileShader(vertexShaderSource, GL_VERTEX_SHADER, speculative);
     GLuint fragmentShader{};
     try
     {
-        fragmentShader = CompileShader(fragmentShaderSource, GL_FRAGMENT_SHADER);
+        fragmentShader = CompileShader(fragmentShaderSource, GL_FRAGMENT_SHADER, speculative);
     }
     catch (const ShaderException&)
     {
@@ -137,7 +137,14 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
     glGetProgramInfoLog(m_shaderProgram, infoLogLength, nullptr, message.data());
 
     std::string linkError = "[Shader] Error linking compiled shader program: " + std::string(message.data());
-    LOG_ERROR(linkError);
+    if (speculative)
+    {
+        LOG_DEBUG(linkError);
+    }
+    else
+    {
+        LOG_ERROR(linkError);
+    }
     LOG_DEBUG("[Shader] Vertex shader source: " + vertexShaderSource);
     LOG_DEBUG("[Shader] Fragment shader source: " + fragmentShaderSource);
     throw ShaderException(linkError, ShaderException::Kind::Link);
@@ -282,7 +289,7 @@ void Shader::SetUniformMat4x4(const char* uniform, const glm::mat4x4& values) co
     glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(values));
 }
 
-GLuint Shader::CompileShader(const std::string& source, GLenum type)
+GLuint Shader::CompileShader(const std::string& source, GLenum type, bool speculative)
 {
     GLint shaderCompiled{};
 
@@ -305,7 +312,14 @@ GLuint Shader::CompileShader(const std::string& source, GLenum type)
     glDeleteShader(shader);
 
     std::string compileError = "[Shader] Error compiling " + std::string(type == GL_VERTEX_SHADER ? "vertex" : "fragment") + " shader: " + std::string(message.data());
-    LOG_ERROR(compileError);
+    if (speculative)
+    {
+        LOG_DEBUG(compileError);
+    }
+    else
+    {
+        LOG_ERROR(compileError);
+    }
     LOG_DEBUG("[Shader] Failed source: " + source);
     throw ShaderException(compileError, ShaderException::Kind::Compile);
 }

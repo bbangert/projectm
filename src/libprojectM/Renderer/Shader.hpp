@@ -93,9 +93,10 @@ public:
      * @throws ShaderException Thrown if compilation of a shader or program linking failed.
      * @param vertexShaderSource The vertex shader source.
      * @param fragmentShaderSource The fragment shader source.
+     * @param speculative Log failures at debug level when a fallback will be tried.
      */
     void CompileProgram(const std::string& vertexShaderSource,
-                        const std::string& fragmentShaderSource);
+                        const std::string& fragmentShaderSource, bool speculative = false);
 
     /**
      * @brief Validates that the program can run in the current state.
@@ -212,7 +213,7 @@ private:
      * @param type The shader type, e.g. GL_VERTEX_SHADER.
      * @return The shader ID.
      */
-    auto CompileShader(const std::string& source, GLenum type) -> GLuint;
+    auto CompileShader(const std::string& source, GLenum type, bool speculative) -> GLuint;
 
     GLuint m_shaderProgram{}; //!< The program ID.
 };

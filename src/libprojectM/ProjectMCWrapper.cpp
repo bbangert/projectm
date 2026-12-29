@@ -399,6 +399,11 @@ uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
     return texture;
 }
 
+uint32_t projectm_flip_draws(projectm_handle instance)
+{
+    return handle_to_instance(instance)->FlipDraws();
+}
+
 void projectm_set_feedback_options(projectm_handle instance, uint32_t options)
 {
     handle_to_instance(instance)->SetFeedbackOptions(options);

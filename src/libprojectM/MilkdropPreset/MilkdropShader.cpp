@@ -398,6 +398,55 @@ auto MilkdropShader::MaxBlurLevel() const -> BlurTexture::BlurLevel
     return static_cast<BlurTexture::BlurLevel>(m_samplers.blurLevel);
 }
 
+// Transform the final GLSL in memory, including cached translations.
+// Only change direct, filtered reads of main. Preserve arbitrary UV
+// arithmetic, other textures, blur and the motion-vector coordinates.
+static bool FoldMainSamples(std::string& source, const std::set<std::string>& names)
+{
+#ifdef USE_GLES2
+    const std::string sample = "texture2D";
+#else
+    const std::string sample = "texture";
+#endif
+    const std::string helper = "pmNativeMain";
+    if (source.find(helper) != std::string::npos) return false;
+    bool used = false;
+    for (const auto& name : names)
+    {
+        if (PresetShaderTranslator::ClassifySampler(name).kind != PresetShaderTranslator::SamplerKind::Main) continue;
+        const auto id = "sampler_" + name;
+        const std::string decl = "uniform sampler2D ";
+        const auto call = sample + "(";
+        size_t pos = 0;
+        while ((pos = source.find(id, pos)) != std::string::npos)
+        {
+            const auto end = pos + id.size();
+            if (pos >= decl.size() && source.compare(pos - decl.size(), decl.size(), decl) == 0 &&
+                source[end] == ';')
+            {
+                pos = end;
+                continue;
+            }
+            // Point sampling has different tie-breaking at texel edges.
+            const auto lower = Utils::ToLower(name);
+            if ((lower != "main" && lower != "fw_main" && lower != "fc_main") ||
+                pos < call.size() || source.compare(pos - call.size(), call.size(), call) != 0 ||
+                source[end] != ',') return false;
+            source.replace(pos - call.size(), sample.size(), helper);
+            pos = end + helper.size() - sample.size();
+            used = true;
+        }
+    }
+    if (used)
+    {
+        const auto at = source.find("uniform sampler2D ");
+        if (at == std::string::npos) return false;
+        source.insert(at, "vec4 " + helper + "(sampler2D s, vec2 uv) { return " + sample +
+                          "(s, vec2(uv.x, 1.0 - uv.y)); }\n");
+    }
+    return true;
+}
+
 void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, const std::string& program)
 {
     // Collect unique samplers and texsize uniforms
@@ -432,16 +481,28 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, const s
         glsl = PresetShaderTranslator::TranslateToGlsl(Stage(), target, program, declarations);
     }
 
-    // Now we have GLSL source for the preset shader program (hopefully it's valid!)
-    // Compile the preset shader fragment shader with the standard vertex shader and cross our fingers.
-    if (m_type == ShaderType::WarpShader)
+    const auto vertex = m_type == ShaderType::WarpShader
+                            ? MilkdropStaticShaders::Get()->GetPresetWarpVertexShader()
+                            : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
+    m_samplesNative = false;
+    if (presetState.renderContext.foldFlips)
     {
-        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetWarpVertexShader(), glsl);
+        auto native = glsl;
+        if (FoldMainSamples(native, m_samplers.names))
+        {
+            try
+            {
+                m_shader.CompileProgram(vertex, native, true);
+                m_samplesNative = true;
+                return;
+            }
+            catch (const Renderer::ShaderException&)
+            {
+                // The driver's compiler rejected the variant. Retry the original.
+            }
+        }
     }
-    else
-    {
-        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetCompVertexShader(), glsl);
-    }
+    m_shader.CompileProgram(vertex, glsl);
 }
 
 void MilkdropShader::UpdateMaxBlurLevel(BlurTexture::BlurLevel requestedLevel)

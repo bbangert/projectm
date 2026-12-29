@@ -210,14 +210,19 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
 #endif
     }
 
-    // y-flip the previous frame and assign the flipped texture as "main"
-    // A visible vector draw modifies the feedback source before the warp.
-    if (!m_flipValid || m_isFirstFrame || !(*m_perFrameContext.mv_a < 0.0001f))
+    // Motion vectors have already modified the feedback source.
+    const auto* warp = m_perPixelMesh.WarpShader();
+    m_state.nativeWarp = warp ? warp->SamplesNative() : renderContext.foldFlips;
+    if (!m_state.nativeWarp)
     {
-        m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+        if (!m_flipValid || m_isFirstFrame || !(*m_perFrameContext.mv_a < 0.0001f))
+        {
+            if (renderContext.flipDraws) ++*renderContext.flipDraws;
+            m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+        }
+        m_state.mainTexture = m_flipTexture.Texture();
     }
     m_flipValid = false;
-    m_state.mainTexture = m_flipTexture.Texture();
 
     // We now draw to the current framebuffer.
     m_framebuffer.Bind(m_currentFrameBuffer);
@@ -262,9 +267,18 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     }
     m_border.Draw(m_perFrameContext);
 
-    // y-flip the image for final compositing again
-    m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0), nullptr, true, false);
-    m_state.mainTexture = m_flipTexture.Texture();
+    const auto* composite = m_finalComposite.CompositeShader();
+    const bool nativeComposite = composite ? composite->SamplesNative() : renderContext.foldFlips;
+    if (nativeComposite)
+    {
+        m_state.mainTexture = m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0);
+    }
+    else
+    {
+        if (renderContext.flipDraws) ++*renderContext.flipDraws;
+        m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0), nullptr, true, false);
+        m_state.mainTexture = m_flipTexture.Texture();
+    }
 
     // We no longer need the previous frame image, use it to render the final composite.
     auto* trial = renderContext.trial;
@@ -288,15 +302,16 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
 
     m_finalComposite.Draw(m_state, m_perFrameContext);
 
-    if (!m_finalComposite.HasCompositeShader())
+    if (!nativeComposite && !m_finalComposite.HasCompositeShader())
     {
+        if (renderContext.flipDraws) ++*renderContext.flipDraws;
         // Flip texture again in "previous" framebuffer as old-school effects are still upside down.
         m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), m_framebuffer, m_previousFrameBuffer, true, false);
     }
 
     // Classic compositing swaps out the scratch texture. A warm-up draw
     // only covers a scissored pixel and must never seed the cache.
-    m_flipValid = renderContext.cacheFlip && !m_state.warmUpFrame && m_finalComposite.HasCompositeShader();
+    m_flipValid = !nativeComposite && renderContext.cacheFlip && !m_state.warmUpFrame && m_finalComposite.HasCompositeShader();
 
     // Swap framebuffer IDs for the next frame.
     std::swap(m_currentFrameBuffer, m_previousFrameBuffer);

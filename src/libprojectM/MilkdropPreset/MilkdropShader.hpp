@@ -95,6 +95,7 @@ public:
      * @brief Returns whether the GLSL code was read from the pre-translated shader cache.
      * @return True if LoadTexturesAndCompile() used a cached GLSL file instead of translating.
      */
+    bool SamplesNative() const { return m_samplesNative; }
     auto LoadedFromCache() const -> bool;
 
 private:
@@ -137,6 +138,7 @@ private:
     ShaderType m_type{ShaderType::WarpShader}; //!< Type of this shader.
     std::string m_fragmentShaderCode;          //!< The original preset fragment shader code.
     std::string m_preprocessedCode;            //!< The preprocessed preset shader code.
+    bool m_samplesNative{false};
     bool m_loadedFromCache{false};             //!< True if the GLSL code came from the shader cache.
 
     PresetShaderTranslator::SamplerReferences m_samplers;                      //!< All sampler names referenced in the shader code and the blur level.

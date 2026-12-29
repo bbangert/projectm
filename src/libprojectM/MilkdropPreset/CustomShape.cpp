@@ -155,6 +155,7 @@ void CustomShape::Draw()
             shader->SetUniformInt("texture_sampler", 0);
 
             // Textured shape, either main texture or texture from "image" key
+            bool mainImage = true;
             auto textureAspectY = m_presetState.renderContext.aspectY;
             if (m_image.empty())
             {
@@ -166,6 +167,7 @@ void CustomShape::Draw()
                 auto desc = m_presetState.renderContext.textureManager->GetTexture(m_image);
                 if (!desc.Empty())
                 {
+                    mainImage = false;
                     desc.Bind(0, *shader);
                     textureAspectY = 1.0f;
                 }
@@ -193,6 +195,8 @@ void CustomShape::Draw()
                                              1.0f - (0.5f - 0.5f * sinf(angle) / static_cast<float>(*m_perFrameContext.tex_zoom))); // Vertical flip required!
             }
 
+            if (mainImage && m_presetState.nativeWarp)
+                for (int i = 1; i <= sides; ++i) uvs[i].SetV(1.0f - uvs[i].V());
             uvs[sides + 1] = uvs[1];
         }
         else
