@@ -292,8 +292,11 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     m_state.renderContext.trial = nullptr;
     // The composite target becomes the next warp destination after the swap.
     // Both stages need its history if they can discard pixels.
-    m_direct = trial && trial->y >= 0 && composite && composite->SupportsDirectOutput() &&
-               (!warp || warp->WritesAllPixels());
+    // Classic echo and gamma start with a full-screen overwrite. Without
+    // folded flips they still need the internal post-composite flip.
+    const bool directComposite = composite ? composite->SupportsDirectOutput()
+                                           : renderContext.directClassic && nativeComposite && m_state.gammaAdj >= 0.0f;
+    m_direct = trial && trial->y >= 0 && directComposite && (!warp || warp->WritesAllPixels());
     if (trial)
     {
         trial->direct = m_direct;
@@ -350,7 +353,15 @@ void MilkdropPreset::PrepareOutputTexture()
     if (!m_direct) return;
     m_framebuffer.Bind(m_currentFrameBuffer);
     glViewport(0, 0, m_framebuffer.Width(), m_framebuffer.Height());
-    m_finalComposite.Replay(m_state);
+    if (m_finalComposite.HasCompositeShader())
+    {
+        m_finalComposite.Replay(m_state);
+    }
+    else
+    {
+        // Classic effects depend only on the retained frame state.
+        m_finalComposite.Draw(m_state, m_perFrameContext);
+    }
     Renderer::Framebuffer::Unbind();
     m_direct = false;
 }

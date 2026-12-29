@@ -45,6 +45,7 @@ public:
     bool meshArithmetic{false};
     bool meshInvariants{false};
     bool meshMath{false};
+    bool directClassic{false};
     bool discardTiles{false};
     bool foldFlips{false};
     unsigned* flipDraws{nullptr};
