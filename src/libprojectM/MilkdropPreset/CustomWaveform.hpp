@@ -7,6 +7,8 @@
 #include <Renderer/Mesh.hpp>
 #include <Renderer/Point.hpp>
 
+#include <memory>
+#include <Renderer/Shader.hpp>
 #include <vector>
 
 namespace libprojectM {
@@ -97,6 +99,10 @@ private:
     WaveformPerFrameContext m_perFrameContext; //!< Holds the code execution context for per-frame expressions
     WaveformPerPointContext m_perPointContext; //!< Holds the code execution context for per-point expressions
 
+    bool DrawAntialiased();
+    bool m_lineAttempted{false};
+    std::unique_ptr<Renderer::Shader> m_lineShader;
+    std::unique_ptr<Renderer::Mesh> m_strip;
     Renderer::Mesh m_mesh; //!< Points in this waveform.
 
     friend class WaveformPerFrameContext;
