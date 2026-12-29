@@ -3,6 +3,7 @@
 #include "PresetState.hpp"
 
 #include <projectm-eval.h>
+#include <memory>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -51,7 +52,7 @@ public:
      * @throws MilkdropCompileException Thrown if the per-pixel code couldn't be compiled.
      * @param perPixelCode The code to compile.
      */
-    void CompilePerPixelCode(const std::string& perPixelCode);
+    void CompilePerPixelCode(const std::string& perPixelCode, bool accelerate = false);
 
     /**
      * @brief Executes the per-pixel code with the current state.
@@ -92,6 +93,10 @@ public:
     PRJM_EVAL_F* pixelsy{};
     PRJM_EVAL_F* aspectx{};
     PRJM_EVAL_F* aspecty{};
+
+private:
+    struct Arithmetic;
+    std::unique_ptr<Arithmetic> m_arithmetic;
 };
 
 } // namespace MilkdropPreset

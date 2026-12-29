@@ -4,12 +4,112 @@
 #include "PerFrameContext.hpp"
 
 #include <Logging.hpp>
+#include <cmath>
+#include <vector>
+extern "C" {
+#include <projectm-eval/TreeFunctions.h>
+}
 
 #define REG_VAR(var) \
     var = projectm_eval_context_register_variable(perPixelCodeContext, #var);
 
 namespace libprojectM {
 namespace MilkdropPreset {
+
+// The bundled evaluator owns all nodes and variables until the code handle
+// is destroyed. Only lower pure RHS expressions and simple assignments.
+// Keep statement order and a distinct rounded result for every operation.
+struct PerPixelContext::Arithmetic
+{
+    using Node = prjm_eval_exptreenode_t;
+    using F = PRJM_EVAL_F;
+    enum Op { Add, Sub, Mul, Div, Above, Below, Equal, Neg, Sin, Cos, Abs, Copy };
+    struct Instruction
+    {
+        Op op;
+        F* dst;
+        const F* a;
+        const F* b;
+    };
+    std::vector<Instruction> code;
+
+    const F* Expression(Node* n, unsigned depth, F* target = nullptr)
+    {
+        if (!n || depth > 64 || code.size() >= 4096) return nullptr;
+        auto fn = n->func;
+        if (fn == prjm_eval_func_var) return n->var;
+        if (fn == prjm_eval_func_const) return &n->value;
+        Op op;
+        if (fn == prjm_eval_func_add) op = Add;
+        else if (fn == prjm_eval_func_sub) op = Sub;
+        else if (fn == prjm_eval_func_mul) op = Mul;
+        else if (fn == prjm_eval_func_div) op = Div;
+        else if (fn == prjm_eval_func_above) op = Above;
+        else if (fn == prjm_eval_func_below) op = Below;
+        else if (fn == prjm_eval_func_equal) op = Equal;
+        else if (fn == prjm_eval_func_neg) op = Neg;
+        else if (fn == prjm_eval_func_sin) op = Sin;
+        else if (fn == prjm_eval_func_cos) op = Cos;
+        else if (fn == prjm_eval_func_abs) op = Abs;
+        else return nullptr;
+
+        auto* a = Expression(n->args[0], depth + 1);
+        if (!a) return nullptr;
+        auto* b = op <= Equal ? Expression(n->args[1], depth + 1) : a;
+        if (!b) return nullptr;
+        F* dst = target ? target : &n->value;
+        code.push_back({op, dst, a, b});
+        return dst;
+    }
+
+    bool Statement(Node* n)
+    {
+        if (!n || n->func != prjm_eval_func_set ||
+            n->args[0]->func != prjm_eval_func_var) return false;
+        F* dst = n->args[0]->var;
+        const F* value = Expression(n->args[1], 0, dst);
+        if (!value) return false;
+        if (value != dst) code.push_back({Copy, dst, value, value});
+        return true;
+    }
+
+    bool Compile(projectm_eval_code* handle)
+    {
+        auto* root = reinterpret_cast<prjm_eval_program_t*>(handle)->program;
+        if (!root) return false;
+        if (root->func != prjm_eval_func_execute_list) return Statement(root);
+        for (auto* item = root->list; item; item = item->next)
+        {
+            if (!Statement(item->expr)) return false;
+        }
+        return !code.empty();
+    }
+
+    void Execute() const
+    {
+        constexpr F epsilon = static_cast<F>(0.00001);
+        for (const auto& i : code)
+        {
+            const F a = *i.a;
+            const F b = *i.b;
+            switch (i.op)
+            {
+                case Add: *i.dst = a + b; break;
+                case Sub: *i.dst = a - b; break;
+                case Mul: *i.dst = a * b; break;
+                case Div: *i.dst = std::abs(b) < epsilon ? 0 : a / b; break;
+                case Above: *i.dst = a > b; break;
+                case Below: *i.dst = a < b; break;
+                case Equal: *i.dst = std::abs(a - b) < epsilon; break;
+                case Neg: *i.dst = -a; break;
+                case Sin: *i.dst = std::sin(static_cast<double>(a)); break;
+                case Cos: *i.dst = std::cos(static_cast<double>(a)); break;
+                case Abs: *i.dst = std::abs(a); break;
+                case Copy: *i.dst = a; break;
+            }
+        }
+    }
+};
 
 PerPixelContext::PerPixelContext(projectm_eval_mem_buffer gmegabuf, PRJM_EVAL_F (*globalRegisters)[100])
     : perPixelCodeContext(projectm_eval_context_create(gmegabuf, globalRegisters))
@@ -99,8 +199,9 @@ void PerPixelContext::LoadPerFrameQVariables(PresetState& state, PerFrameContext
     }
 }
 
-void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode)
+void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate)
 {
+    m_arithmetic.reset();
     if (perPixelCode.empty())
     {
         return;
@@ -126,11 +227,17 @@ void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode)
         LOG_DEBUG("[PerPixelContext] Failed per-pixel code:\n" + perPixelCode);
         throw MilkdropCompileException(error);
     }
+    if (accelerate)
+    {
+        auto arithmetic = std::make_unique<Arithmetic>();
+        if (arithmetic->Compile(perPixelCodeHandle)) m_arithmetic = std::move(arithmetic);
+    }
 }
 
 void PerPixelContext::ExecutePerPixelCode()
 {
-    if (perPixelCodeHandle != nullptr)
+    if (m_arithmetic) m_arithmetic->Execute();
+    else if (perPixelCodeHandle != nullptr)
     {
         projectm_eval_code_execute(perPixelCodeHandle);
     }
