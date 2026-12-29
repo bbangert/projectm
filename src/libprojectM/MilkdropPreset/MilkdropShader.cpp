@@ -286,6 +286,11 @@ void MilkdropShader::LoadVariables(const PresetState& presetState, const PerFram
                                                     presetState.frameQVariables[i + 3]});
     }
 
+    BindTextures(presetState, mainSamplerOverride);
+}
+
+void MilkdropShader::BindTextures(const PresetState& presetState, const Renderer::Sampler* mainSamplerOverride)
+{
     // Bind all texture and sampler descriptors. This includes the main and blur textures.
     for (auto& desc : m_mainTextureDescriptors)
     {

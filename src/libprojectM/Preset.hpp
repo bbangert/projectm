@@ -70,6 +70,8 @@ public:
      * across multiple frames. Instead, a new pointer should be requested whenever needed.
      * @return A pointer to the current output texture of the preset.
      */
+    // Materialize a directly presented frame before a new preset uses it.
+    virtual void PrepareOutputTexture() {}
     virtual auto OutputTexture() const -> std::shared_ptr<Renderer::Texture> = 0;
 
     /**

@@ -385,6 +385,20 @@ void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebu
     projectMInstance->RenderFrame(framebuffer_object_id);
 }
 
+uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
+    uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable)
+{
+    libprojectM::Renderer::FrameTrial trial{};
+    trial.destination = destination;
+    trial.y = y;
+    uint32_t texture = 0;
+    handle_to_instance(instance)->RenderFrame(fallback, &texture, &trial);
+    *direct = trial.direct;
+    *mesh_ms = trial.meshMs;
+    *adaptable = trial.adaptable;
+    return texture;
+}
+
 void projectm_set_feedback_options(projectm_handle instance, uint32_t options)
 {
     handle_to_instance(instance)->SetFeedbackOptions(options);

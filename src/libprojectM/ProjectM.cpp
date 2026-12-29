@@ -345,7 +345,7 @@ void ProjectM::SetTextureLoadCallback(Renderer::TextureLoadCallback callback)
     }
 }
 
-void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed)
+void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed, Renderer::FrameTrial* trial)
 {
     // Don't render if window area is zero.
     if (m_windowWidth == 0 || m_windowHeight == 0)
@@ -418,7 +418,17 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed)
     }
 
 
+    if (trial && !m_transition && !m_transitioningPreset && m_spriteManager->ActiveSpriteCount() == 0)
+    {
+        renderContext.trial = trial;
+    }
     m_activePreset->RenderFrame(audioData, renderContext);
+    if (trial && trial->direct)
+    {
+        ++m_frameCount;
+        m_previousFrameVolume = audioData.vol;
+        return;
+    }
 
     if (borrowed && !m_transition && !m_transitioningPreset && m_spriteManager->ActiveSpriteCount() == 0)
     {
@@ -572,6 +582,7 @@ void ProjectM::StartPresetTransition(std::unique_ptr<Preset>&& preset, bool hard
     auto* const previousPreset = m_transitioningPreset != nullptr ? m_transitioningPreset.get() : m_activePreset.get();
     if (previousPreset != nullptr && !m_presetStartClean)
     {
+        previousPreset->PrepareOutputTexture();
         preset->DrawInitialImage(previousPreset->OutputTexture(), GetRenderContext());
     }
 

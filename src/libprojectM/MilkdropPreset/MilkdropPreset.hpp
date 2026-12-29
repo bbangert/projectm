@@ -135,6 +135,9 @@ private:
 
     FinalComposite m_finalComposite; //!< Final composite shader or filters.
 
+    void PrepareOutputTexture() override;
+    bool m_direct{false};
+    bool m_adaptable{false};
     bool m_flipValid{false};
     bool m_isFirstFrame{true}; //!< Controls drawing the motion vectors starting with the second frame.
 };

@@ -172,7 +172,7 @@ public:
     void SetTextureLoadCallback(Renderer::TextureLoadCallback callback);
 
     void SetFeedbackOptions(uint32_t options) { m_feedbackOptions = options; }
-    void RenderFrame(uint32_t targetFramebufferObject = 0, uint32_t* borrowed = nullptr);
+    void RenderFrame(uint32_t targetFramebufferObject = 0, uint32_t* borrowed = nullptr, Renderer::FrameTrial* trial = nullptr);
 
     /**
      * @brief Sets a user-specified time for rendering the next frame

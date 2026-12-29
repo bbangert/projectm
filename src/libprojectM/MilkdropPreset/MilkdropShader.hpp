@@ -89,6 +89,7 @@ public:
      * @return The shader program wrapper.
      */
     auto Shader() -> Renderer::Shader&;
+    void BindTextures(const PresetState& presetState, const Renderer::Sampler* mainSamplerOverride);
 
     /**
      * @brief Returns whether the GLSL code was read from the pre-translated shader cache.

@@ -11,6 +11,15 @@
 namespace libprojectM {
 namespace Renderer {
 
+struct FrameTrial
+{
+    unsigned destination{};
+    int y{-1};
+    bool direct{};
+    double meshMs{};
+    bool adaptable{};
+};
+
 class ShaderCache;
 class TextureManager;
 
@@ -32,6 +41,7 @@ public:
     float invAspectX{1.0};     //!< Inverse X aspect ratio.
     float invAspectY{1.0};     //!< Inverse Y aspect ratio.
 
+    FrameTrial* trial{nullptr};
     bool cacheFlip{false};
     bool omitUnusedVectors{false};
     bool retainGeometry{false};

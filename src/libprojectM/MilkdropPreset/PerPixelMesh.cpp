@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -232,6 +233,9 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
 
 void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameContext& perFrameContext, PerPixelContext& perPixelContext)
 {
+    using Clock = std::chrono::steady_clock;
+    auto* trial = presetState.renderContext.trial;
+    const auto start = trial ? Clock::now() : Clock::time_point{};
     // Cache some per-frame values as floats
     WarpVertexParameters const frameValues{
         static_cast<float>(*perFrameContext.zoom),
@@ -324,6 +328,9 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
 #endif
         }
     }
+
+    // Stop before GL uploads so a busy driver cannot trigger a mesh downgrade.
+    if (trial) trial->meshMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 
 #ifdef USE_GLES2
     m_warpUVBuffer.Update();

@@ -267,8 +267,24 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     m_state.mainTexture = m_flipTexture.Texture();
 
     // We no longer need the previous frame image, use it to render the final composite.
-    m_framebuffer.BindRead(m_currentFrameBuffer);
-    m_framebuffer.BindDraw(m_previousFrameBuffer);
+    auto* trial = renderContext.trial;
+    m_state.renderContext.trial = nullptr;
+    m_direct = trial && trial->y >= 0 && m_finalComposite.HasCompositeShader();
+    if (trial)
+    {
+        trial->direct = m_direct;
+        trial->adaptable = m_adaptable;
+    }
+    if (m_direct)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, trial->destination);
+        glViewport(0, trial->y, renderContext.viewportSizeX, renderContext.viewportSizeY);
+    }
+    else
+    {
+        m_framebuffer.BindRead(m_currentFrameBuffer);
+        m_framebuffer.BindDraw(m_previousFrameBuffer);
+    }
 
     m_finalComposite.Draw(m_state, m_perFrameContext);
 
@@ -286,6 +302,16 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     std::swap(m_currentFrameBuffer, m_previousFrameBuffer);
 
     m_isFirstFrame = false;
+}
+
+void MilkdropPreset::PrepareOutputTexture()
+{
+    if (!m_direct) return;
+    m_framebuffer.Bind(m_currentFrameBuffer);
+    glViewport(0, 0, m_framebuffer.Width(), m_framebuffer.Height());
+    m_finalComposite.Replay(m_state);
+    Renderer::Framebuffer::Unbind();
+    m_direct = false;
 }
 
 auto MilkdropPreset::OutputTexture() const -> std::shared_ptr<Renderer::Texture>
@@ -378,6 +404,15 @@ void MilkdropPreset::InitializePreset(PresetFileParser& parsedFile)
 
     // Load global init variables into the state
     m_state.Initialize(parsedFile);
+
+    // Avoid changing the number of executions for shared/stateful expressions.
+    auto pixel = m_state.perPixelCode;
+    for (auto& c : pixel) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    auto frame = m_state.perFrameInitCode + "\n" + m_state.perFrameCode;
+    for (auto& c : frame) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    m_adaptable = frame.find("mesh") == std::string::npos && !pixel.empty() && pixel.find("reg") == std::string::npos &&
+                  pixel.find("megabuf") == std::string::npos && pixel.find("rand") == std::string::npos &&
+                  pixel.find("mesh") == std::string::npos && pixel.find('[') == std::string::npos;
 
     // Register code context variables
     m_perFrameContext.RegisterBuiltinVariables();

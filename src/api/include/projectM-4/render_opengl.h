@@ -48,6 +48,12 @@ PROJECTM_EXPORT void projectm_opengl_render_frame(projectm_handle instance);
  */
 PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebuffer_object_id);
 
+#define PROJECTM_HAS_DIRECT_OUTPUT 1
+/** Render once. Negative y disables direct output. When direct is false,
+ * use the returned borrowed texture or the fallback FBO if zero. */
+PROJECTM_EXPORT uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
+    uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable);
+
 #define PROJECTM_HAS_FEEDBACK_OPTIONS 1
 /** Set before loading presets. Bits: 1 cache flip, 2 omit unused vector map,
  * 4 retain static mesh data. Zero preserves the original pipeline. */

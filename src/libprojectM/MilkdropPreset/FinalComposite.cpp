@@ -149,6 +149,17 @@ void FinalComposite::Draw(const PresetState& presetState, const PerFrameContext&
     Renderer::Shader::Unbind();
 }
 
+// Reuse the last composite mesh and uniforms, including rand_frame.
+void FinalComposite::Replay(const PresetState& presetState)
+{
+    Renderer::BlendMode::SetBlendActive(false);
+    m_compositeShader->Shader().Bind();
+    m_compositeShader->BindTextures(presetState, nullptr);
+    m_compositeMesh.Draw();
+    Renderer::Mesh::Unbind();
+    Renderer::Shader::Unbind();
+}
+
 auto FinalComposite::HasCompositeShader() const -> bool
 {
     return m_compositeShader != nullptr;
