@@ -52,7 +52,8 @@ public:
      * @throws MilkdropCompileException Thrown if the per-pixel code couldn't be compiled.
      * @param perPixelCode The code to compile.
      */
-    void CompilePerPixelCode(const std::string& perPixelCode, bool accelerate = false);
+    void CompilePerPixelCode(const std::string& perPixelCode, bool accelerate = false, bool invariants = false);
+    void BeginMesh();
 
     /**
      * @brief Executes the per-pixel code with the current state.

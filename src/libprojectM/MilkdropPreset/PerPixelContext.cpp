@@ -6,6 +6,7 @@
 #include <Logging.hpp>
 #include <cmath>
 #include <vector>
+#include <unordered_set>
 extern "C" {
 #include <projectm-eval/TreeFunctions.h>
 }
@@ -85,7 +86,39 @@ struct PerPixelContext::Arithmetic
         return !code.empty();
     }
 
-    void Execute() const
+    std::vector<Instruction> frameCode;
+
+    void SplitFrameCode(const PerPixelContext& p)
+    {
+        // These slots are reset inside the vertex loop. Never move their
+        // reads or writes, even if the frame supplies the same initial value.
+        std::unordered_set<const F*> varying{
+            p.x, p.y, p.rad, p.ang, p.zoom, p.zoomexp, p.rot, p.warp,
+            p.cx, p.cy, p.dx, p.dy, p.sx, p.sy};
+        // Include aliases by address. A read before (or during) assignment
+        // can see the previous vertex's result. Multiple writers must also
+        // stay in order, even if one expression is constant.
+        std::unordered_set<const F*> seen;
+        for (const auto& i : code)
+        {
+            seen.insert(i.a);
+            seen.insert(i.b);
+            if (!seen.insert(i.dst).second) varying.insert(i.dst);
+        }
+
+        // Remaining destinations are single assignments before first use.
+        // Propagate dependencies in program order, keeping both lists stable.
+        size_t count = 0;
+        for (const auto& i : code)
+        {
+            if (varying.count(i.a) || varying.count(i.b)) varying.insert(i.dst);
+            if (varying.count(i.dst)) code[count++] = i;
+            else frameCode.push_back(i);
+        }
+        code.resize(count);
+    }
+
+    static void Execute(const std::vector<Instruction>& code)
     {
         constexpr F epsilon = static_cast<F>(0.00001);
         for (const auto& i : code)
@@ -199,7 +232,7 @@ void PerPixelContext::LoadPerFrameQVariables(PresetState& state, PerFrameContext
     }
 }
 
-void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate)
+void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants)
 {
     m_arithmetic.reset();
     if (perPixelCode.empty())
@@ -230,13 +263,22 @@ void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool 
     if (accelerate)
     {
         auto arithmetic = std::make_unique<Arithmetic>();
-        if (arithmetic->Compile(perPixelCodeHandle)) m_arithmetic = std::move(arithmetic);
+        if (arithmetic->Compile(perPixelCodeHandle))
+        {
+            if (invariants) arithmetic->SplitFrameCode(*this);
+            m_arithmetic = std::move(arithmetic);
+        }
     }
+}
+
+void PerPixelContext::BeginMesh()
+{
+    if (m_arithmetic) Arithmetic::Execute(m_arithmetic->frameCode);
 }
 
 void PerPixelContext::ExecutePerPixelCode()
 {
-    if (m_arithmetic) m_arithmetic->Execute();
+    if (m_arithmetic) Arithmetic::Execute(m_arithmetic->code);
     else if (perPixelCodeHandle != nullptr)
     {
         projectm_eval_code_execute(perPixelCodeHandle);

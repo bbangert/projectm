@@ -263,6 +263,8 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
     const Renderer::Point* const vertices = m_warpMesh.Vertices().Get().data();
     const RadiusAngle* const radiusAngles = m_radiusAngleBuffer.Get().data();
 
+    if (!presetState.warmUpFrame) perPixelContext.BeginMesh();
+
     // Can't make this multithreaded as per-pixel code may use gmegabuf or regXX vars.
     int vertex = 0;
     for (int gridY = 0; gridY <= m_gridSizeY; gridY++)
