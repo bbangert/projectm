@@ -197,6 +197,13 @@ void CustomShape::Draw()
         if (!outlineVertices.empty())
         {
             bindOutlineState();
+            // Mesh::Draw only generates indices for an empty index buffer.
+            auto& indices = m_outlineBatchMesh.Indices();
+            if (indices.Size() != outlineVertices.size())
+            {
+                indices.Resize(outlineVertices.size());
+                indices.MakeContinuous();
+            }
             m_outlineBatchMesh.Update();
             m_outlineBatchMesh.Draw();
 
@@ -226,6 +233,18 @@ void CustomShape::Draw()
         const bool additive = static_cast<int>(*m_perFrameContext.additive) != 0;
         const bool textured = static_cast<int>(*m_perFrameContext.textured) != 0;
 
+        const bool hasBorder = *m_perFrameContext.border_a > 0.0001f;
+#ifdef USE_GLES2
+        // Both meshes use 16-bit indices. Keep the entire instance in one
+        // batch and flush before computing its base index.
+        constexpr size_t vertexLimit = 65536;
+        const auto outlineCount = additive && hasBorder ? 2 * sides * iterations : 0;
+        if (batchVertices.size() + sides + 1 > vertexLimit ||
+            outlineVertices.size() + outlineCount > vertexLimit)
+        {
+            flushBatch();
+        }
+#endif
         // The batch can only hold instances drawn with identical state.
         if (additive != batchAdditive || textured != batchTextured)
         {
@@ -307,7 +326,7 @@ void CustomShape::Draw()
             batchIndices.push_back(baseIndex + 1 + (i + 1) % sides);
         }
 
-        if (*m_perFrameContext.border_a > 0.0001f)
+        if (hasBorder)
         {
             const Renderer::Color borderColor(static_cast<float>(*m_perFrameContext.border_r),
                                               static_cast<float>(*m_perFrameContext.border_g),

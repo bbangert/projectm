@@ -109,6 +109,7 @@ struct Options
     int width{640};
     int height{360};
     int frames{60};
+    int expectedLineIndices{-1};
     std::string texturePath;
     std::string dumpPrefix;
     std::set<std::string> expectFailure;
@@ -323,6 +324,18 @@ void GL_APIENTRY CountingBufferSubData(GLenum target, GLintptr offset, GLsizeipt
     g_bufferSubData(target, offset, size, data);
 }
 
+PFNGLDRAWELEMENTSPROC g_drawElements{};
+int g_lineIndices{};
+
+void GL_APIENTRY CountingDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices)
+{
+    if (mode == GL_LINES)
+    {
+        g_lineIndices += count;
+    }
+    g_drawElements(mode, count, type, indices);
+}
+
 void* LoadProc(const char* name, void*)
 {
     auto* function = reinterpret_cast<void*>(eglGetProcAddress(name));
@@ -335,6 +348,11 @@ void* LoadProc(const char* name, void*)
     {
         g_bufferSubData = reinterpret_cast<PFNGLBUFFERSUBDATAPROC>(function);
         return reinterpret_cast<void*>(&CountingBufferSubData);
+    }
+    if (function != nullptr && std::strcmp(name, "glDrawElements") == 0)
+    {
+        g_drawElements = reinterpret_cast<PFNGLDRAWELEMENTSPROC>(function);
+        return reinterpret_cast<void*>(&CountingDrawElements);
     }
     return function;
 }
@@ -380,6 +398,10 @@ auto ParseOptions(int argc, char** argv, Options& options) -> bool
             {
                 return false;
             }
+        }
+        else if (arg == "--expect-line-indices")
+        {
+            options.expectedLineIndices = std::atoi(next());
         }
         else if (arg == "--frames")
         {
@@ -492,7 +514,7 @@ int main(int argc, char** argv)
     Options options;
     if (!ParseOptions(argc, argv, options))
     {
-        std::fprintf(stderr, "usage: %s [--gbm <device>] [--size WxH] [--frames N] [--texture-path DIR] "
+        std::fprintf(stderr, "usage: %s [--gbm <device>] [--size WxH] [--frames N] [--expect-line-indices N] [--texture-path DIR] "
                              "[--dump PREFIX] [--expect-failure PRESET] [--shader-cache-dir DIR] [--require-cached] "
                              "[--expect-color RRGGBB] [--expect-load-status STATUS[:STAGE]] [--preset-list FILE] [--preload] [--hard-cut] "
                              "[--start-clean] [--callback-load PRESET] [--dump-first N] [--fail-switch INDEX] preset.milk...\n",
@@ -743,7 +765,14 @@ int main(int argc, char** argv)
             frameTime += 1.0 / 30.0;
 
             const auto frameStart = std::chrono::steady_clock::now();
+            g_lineIndices = 0;
             projectm_opengl_render_frame_fbo(projectM, targetFramebuffer);
+            if (options.expectedLineIndices >= 0 && g_lineIndices != options.expectedLineIndices)
+            {
+                std::fprintf(stderr, "FAIL: frame %d drew %d line indices, expected %d\n",
+                             frame, g_lineIndices, options.expectedLineIndices);
+                success = false;
+            }
             glFinish();
             frameMs.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameStart).count());
 

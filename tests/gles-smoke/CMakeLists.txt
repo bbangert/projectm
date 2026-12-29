@@ -95,6 +95,14 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(projectM-gles-smoke PROPERTIES ENVIRONMENT "${_smoke_environment}")
 
+    # 1024 borderless fills stress 16-bit indices. The second shape splits its
+    # additive outlines at instance 256, leaving 1023 * 100 edges * 4 passes * 2 indices.
+    add_test(NAME projectM-shape-batches
+            COMMAND projectM-gles-smoke --frames 3 --size 128x128 --expect-line-indices 818400
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shape-batches.milk")
+    set_tests_properties(projectM-shape-batches PROPERTIES ENVIRONMENT "${_smoke_environment}"
+            FAIL_REGULAR_EXPRESSION "Vertex index above 65535")
+
     add_test(NAME projectM-gles-smoke-preload
             COMMAND projectM-gles-smoke --frames 10 --preload ${_smoke_presets}
             )
