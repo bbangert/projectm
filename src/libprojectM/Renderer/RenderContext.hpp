@@ -46,6 +46,7 @@ public:
     bool meshInvariants{false};
     bool meshMath{false};
     bool directClassic{false};
+    bool preserveFeedback{false};
     bool neonMesh{false};
     bool discardTiles{false};
     bool foldFlips{false};

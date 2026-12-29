@@ -181,8 +181,28 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     m_state.audioData = audioData;
     m_state.renderContext = renderContext;
 
+    // Retain feedback across a live resolution trial, including its rollback.
+    // The other attachment is only observable when a shader can discard.
+    const bool preserve = renderContext.preserveFeedback && !m_state.warmUpFrame && !m_isFirstFrame &&
+                          (m_framebuffer.Width() != renderContext.viewportSizeX ||
+                           m_framebuffer.Height() != renderContext.viewportSizeY);
+    if (preserve)
+    {
+        const auto previous = m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0);
+        const auto current = m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0);
+        m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY);
+        glViewport(0, 0, renderContext.viewportSizeX, renderContext.viewportSizeY);
+        m_flipTexture.Draw(*renderContext.shaderCache, previous, m_framebuffer, m_previousFrameBuffer);
+        const auto* warp = m_perPixelMesh.WarpShader();
+        const auto* composite = m_finalComposite.CompositeShader();
+        if ((warp && !warp->WritesAllPixels()) || (composite && !composite->WritesAllPixels()))
+        {
+            m_flipTexture.Draw(*renderContext.shaderCache, current, m_framebuffer, m_currentFrameBuffer);
+        }
+    }
+
     // Update framebuffer and u/v texture size if needed
-    if (m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY))
+    if (preserve || m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY))
     {
         if (m_motionVectorUVMap)
         {
