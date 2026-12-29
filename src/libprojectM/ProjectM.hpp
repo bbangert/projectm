@@ -171,7 +171,7 @@ public:
      */
     void SetTextureLoadCallback(Renderer::TextureLoadCallback callback);
 
-    void RenderFrame(uint32_t targetFramebufferObject = 0);
+    void RenderFrame(uint32_t targetFramebufferObject = 0, uint32_t* borrowed = nullptr);
 
     /**
      * @brief Sets a user-specified time for rendering the next frame

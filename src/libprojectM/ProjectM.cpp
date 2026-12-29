@@ -32,6 +32,7 @@
 #include <Renderer/OpenGL.h>
 #include <Renderer/PresetTransition.hpp>
 #include <Renderer/ShaderCache.hpp>
+#include <Renderer/Texture.hpp>
 #include <Renderer/TextureManager.hpp>
 #include <Renderer/TransitionShaderManager.hpp>
 #include <Renderer/VertexIndexArray.hpp>
@@ -344,7 +345,7 @@ void ProjectM::SetTextureLoadCallback(Renderer::TextureLoadCallback callback)
     }
 }
 
-void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
+void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed)
 {
     // Don't render if window area is zero.
     if (m_windowWidth == 0 || m_windowHeight == 0)
@@ -417,8 +418,20 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject /*= 0*/)
     }
 
 
-    // ToDo: Call the to-be-implemented render method in Renderer
     m_activePreset->RenderFrame(audioData, renderContext);
+
+    if (borrowed && !m_transition && !m_transitioningPreset && m_spriteManager->ActiveSpriteCount() == 0)
+    {
+        auto output = m_activePreset->OutputTexture();
+        if (output && output->TextureID() != 0)
+        {
+            *borrowed = output->TextureID();
+            ++m_frameCount;
+            m_previousFrameVolume = audioData.vol;
+            return;
+        }
+    }
+
 
 #ifdef USE_GLES2
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(targetFramebufferObject));

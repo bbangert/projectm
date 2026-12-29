@@ -48,6 +48,12 @@ PROJECTM_EXPORT void projectm_opengl_render_frame(projectm_handle instance);
  */
 PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebuffer_object_id);
 
+#define PROJECTM_HAS_BORROWED_OUTPUT 1
+/** Render once. A nonzero result is a borrowed GL_TEXTURE_2D for immediate
+ * sampling before the next projectM call. Never delete it. Zero selects the
+ * ordinary FBO path (including transitions and sprites). */
+PROJECTM_EXPORT uint32_t projectm_opengl_render_frame_borrow(projectm_handle instance, uint32_t fallback_fbo);
+
 /**
  * @brief Burn-in the provided texture into the active preset(s) main texture.
  *
