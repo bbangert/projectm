@@ -54,12 +54,13 @@ PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, 
 PROJECTM_EXPORT uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
     uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable);
 
+#define PROJECTM_HAS_TILE_DISCARD 1
 #define PROJECTM_HAS_FOLDED_FLIPS 1
 PROJECTM_EXPORT uint32_t projectm_flip_draws(projectm_handle instance);
 
 #define PROJECTM_HAS_FEEDBACK_OPTIONS 1
 /** Set before loading presets. Bits: 1 cache flip, 2 omit unused vector map,
- * 4 retain static mesh data, 8 fold Y flips into sampling. Zero preserves the original pipeline. */
+ * 4 retain static mesh data, 8 fold Y flips into sampling, 16 discard overwritten tiles. Zero preserves the original pipeline. */
 PROJECTM_EXPORT void projectm_set_feedback_options(projectm_handle instance, uint32_t options);
 
 #define PROJECTM_HAS_BORROWED_OUTPUT 1

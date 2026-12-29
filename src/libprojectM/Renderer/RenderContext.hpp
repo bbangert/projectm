@@ -42,6 +42,7 @@ public:
     float invAspectY{1.0};     //!< Inverse Y aspect ratio.
 
     FrameTrial* trial{nullptr};
+    bool discardTiles{false};
     bool foldFlips{false};
     unsigned* flipDraws{nullptr};
     bool cacheFlip{false};

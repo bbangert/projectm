@@ -95,6 +95,8 @@ public:
      * @brief Returns whether the GLSL code was read from the pre-translated shader cache.
      * @return True if LoadTexturesAndCompile() used a cached GLSL file instead of translating.
      */
+    bool SupportsDirectOutput() const { return m_supportsDirectOutput; }
+    bool WritesAllPixels() const { return m_writesAllPixels; }
     bool SamplesNative() const { return m_samplesNative; }
     auto LoadedFromCache() const -> bool;
 
@@ -138,6 +140,8 @@ private:
     ShaderType m_type{ShaderType::WarpShader}; //!< Type of this shader.
     std::string m_fragmentShaderCode;          //!< The original preset fragment shader code.
     std::string m_preprocessedCode;            //!< The preprocessed preset shader code.
+    bool m_supportsDirectOutput{false};
+    bool m_writesAllPixels{false};
     bool m_samplesNative{false};
     bool m_loadedFromCache{false};             //!< True if the GLSL code came from the shader cache.
 

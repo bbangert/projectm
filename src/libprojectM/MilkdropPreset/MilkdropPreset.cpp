@@ -233,6 +233,13 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_framebuffer.SetAttachment(m_currentFrameBuffer, 1, m_motionVectorUVMap);
     }
 
+    // A full clear lets tile renderers skip loading the stale destination.
+    // Feedback lives in the other framebuffer. The warp also overwrites UVs.
+    if (renderContext.discardTiles && (!warp || warp->WritesAllPixels()))
+    {
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
     // Draw previous frame image warped via per-pixel mesh and warp shader
     m_perPixelMesh.Draw(m_state, m_perFrameContext, m_perPixelContext);
 
@@ -283,7 +290,10 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     // We no longer need the previous frame image, use it to render the final composite.
     auto* trial = renderContext.trial;
     m_state.renderContext.trial = nullptr;
-    m_direct = trial && trial->y >= 0 && m_finalComposite.HasCompositeShader();
+    // The composite target becomes the next warp destination after the swap.
+    // Both stages need its history if they can discard pixels.
+    m_direct = trial && trial->y >= 0 && composite && composite->SupportsDirectOutput() &&
+               (!warp || warp->WritesAllPixels());
     if (trial)
     {
         trial->direct = m_direct;
@@ -300,6 +310,22 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_framebuffer.BindDraw(m_previousFrameBuffer);
     }
 
+    if (renderContext.discardTiles && (!composite || composite->WritesAllPixels()))
+    {
+        if (!m_direct)
+        {
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+#if defined(USE_GLES) && !defined(USE_GLES2)
+        else if (trial->destination == 0)
+        {
+            // Only the scanout crop is displayed. Never invalidate a caller's
+            // FBO, which may contain other content outside the viewport.
+            const GLenum color = GL_COLOR;
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &color);
+        }
+#endif
+    }
     m_finalComposite.Draw(m_state, m_perFrameContext);
 
     if (!nativeComposite && !m_finalComposite.HasCompositeShader())

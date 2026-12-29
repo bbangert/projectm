@@ -484,6 +484,17 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, const s
     const auto vertex = m_type == ShaderType::WarpShader
                             ? MilkdropStaticShaders::Get()->GetPresetWarpVertexShader()
                             : MilkdropStaticShaders::Get()->GetPresetCompVertexShader();
+    // The translator also emits discard for HLSL clip(). Keep the destination
+    // intact if any path might leave pixels unwritten, including cached GLSL.
+    m_writesAllPixels = glsl.find("discard") == std::string::npos;
+    // An offset scanout viewport can round UVs across nearest-texel ties.
+    const auto pointSampled = [](const auto& descriptor) {
+        const auto sampler = descriptor.Sampler();
+        return sampler && sampler->FilterMode() == GL_NEAREST;
+    };
+    m_supportsDirectOutput = m_writesAllPixels &&
+        std::none_of(m_mainTextureDescriptors.begin(), m_mainTextureDescriptors.end(), pointSampled) &&
+        std::none_of(m_textureSamplerDescriptors.begin(), m_textureSamplerDescriptors.end(), pointSampled);
     m_samplesNative = false;
     if (presetState.renderContext.foldFlips)
     {
