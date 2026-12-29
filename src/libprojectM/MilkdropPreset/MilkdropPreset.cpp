@@ -28,6 +28,7 @@
 #include <Logging.hpp>
 
 #include <array>
+#include <cctype>
 
 namespace libprojectM {
 namespace MilkdropPreset {
@@ -64,6 +65,23 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
 
     // Initialize variables and code now we have a proper render state.
     CompileCodeAndRunInitExpressions();
+
+#ifndef USE_GLES2
+    // The next frame reads this frame's map. Only omit it if the preset
+    // cannot enable vectors, including through case-insensitive EEL code.
+    if (renderContext.omitUnusedVectors && m_state.mvA == 0.0f)
+    {
+        auto code = m_state.perFrameInitCode + "\n" + m_state.perFrameCode;
+        for (auto& c : code)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (code.find("mv_a") == std::string::npos)
+        {
+            m_motionVectorUVMap.reset();
+        }
+    }
+#endif
 
     // Update framebuffer and texture sizes if needed
     m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY);
@@ -193,7 +211,12 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     }
 
     // y-flip the previous frame and assign the flipped texture as "main"
-    m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+    // A visible vector draw modifies the feedback source before the warp.
+    if (!m_flipValid || m_isFirstFrame || !(*m_perFrameContext.mv_a < 0.0001f))
+    {
+        m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), nullptr, true, false);
+    }
+    m_flipValid = false;
     m_state.mainTexture = m_flipTexture.Texture();
 
     // We now draw to the current framebuffer.
@@ -255,6 +278,10 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_flipTexture.Draw(*renderContext.shaderCache, m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0), m_framebuffer, m_previousFrameBuffer, true, false);
     }
 
+    // Classic compositing swaps out the scratch texture. A warm-up draw
+    // only covers a scissored pixel and must never seed the cache.
+    m_flipValid = renderContext.cacheFlip && !m_state.warmUpFrame && m_finalComposite.HasCompositeShader();
+
     // Swap framebuffer IDs for the next frame.
     std::swap(m_currentFrameBuffer, m_previousFrameBuffer);
 
@@ -271,12 +298,15 @@ void MilkdropPreset::DrawInitialImage(const std::shared_ptr<Renderer::Texture>& 
 {
     m_framebuffer.SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY);
 
+    m_flipValid = false;
     // Render to previous framebuffer, as this is the image used to draw the next frame on.
     m_flipTexture.Draw(*renderContext.shaderCache, image, m_framebuffer, m_previousFrameBuffer);
 }
 
 void MilkdropPreset::BindFramebuffer()
 {
+    // External sprite or burn-in writes can modify feedback.
+    m_flipValid = false;
     if (m_framebuffer.Width() > 0 && m_framebuffer.Height() > 0)
     {
         m_framebuffer.BindDraw(m_previousFrameBuffer);

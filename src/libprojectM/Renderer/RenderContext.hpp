@@ -32,6 +32,10 @@ public:
     float invAspectX{1.0};     //!< Inverse X aspect ratio.
     float invAspectY{1.0};     //!< Inverse Y aspect ratio.
 
+    bool cacheFlip{false};
+    bool omitUnusedVectors{false};
+    bool retainGeometry{false};
+
     int perPixelMeshX{64}; //!< Per-pixel/per-vertex mesh X resolution.
     int perPixelMeshY{48}; //!< Per-pixel/per-vertex mesh Y resolution.
 

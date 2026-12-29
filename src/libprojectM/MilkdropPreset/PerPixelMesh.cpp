@@ -220,11 +220,14 @@ void PerPixelMesh::InitializeMesh(const PresetState& presetState)
     // Generate triangle lists for drawing the main warp mesh
     WarpMeshTriangleIndices(m_gridSizeX, m_gridSizeY, m_warpMesh.Indices());
 
-#ifdef USE_GLES2
-    // Positions, rad/ang and indices only change here, so they're uploaded once instead of per frame.
-    m_warpMesh.Update();
-    m_radiusAngleBuffer.Update();
+    // Grid, viewport and aspect changes all pass through this point.
+#ifndef USE_GLES2
+    if (presetState.renderContext.retainGeometry)
 #endif
+    {
+        m_warpMesh.Update();
+        m_radiusAngleBuffer.Update();
+    }
 }
 
 void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameContext& perFrameContext, PerPixelContext& perPixelContext)
@@ -326,8 +329,11 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
     m_warpUVBuffer.Update();
     m_warpUVsValid = true;
 #else
-    m_warpMesh.Update();
-    m_radiusAngleBuffer.Update();
+    if (!presetState.renderContext.retainGeometry)
+    {
+        m_warpMesh.Update();
+        m_radiusAngleBuffer.Update();
+    }
     m_zoomRotWarpBuffer.Update();
     m_centerBuffer.Update();
     m_distanceBuffer.Update();

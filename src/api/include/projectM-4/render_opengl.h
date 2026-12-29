@@ -48,6 +48,11 @@ PROJECTM_EXPORT void projectm_opengl_render_frame(projectm_handle instance);
  */
 PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebuffer_object_id);
 
+#define PROJECTM_HAS_FEEDBACK_OPTIONS 1
+/** Set before loading presets. Bits: 1 cache flip, 2 omit unused vector map,
+ * 4 retain static mesh data. Zero preserves the original pipeline. */
+PROJECTM_EXPORT void projectm_set_feedback_options(projectm_handle instance, uint32_t options);
+
 #define PROJECTM_HAS_BORROWED_OUTPUT 1
 /** Render once. A nonzero result is a borrowed GL_TEXTURE_2D for immediate
  * sampling before the next projectM call. Never delete it. Zero selects the

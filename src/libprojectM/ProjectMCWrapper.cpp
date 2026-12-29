@@ -385,6 +385,11 @@ void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebu
     projectMInstance->RenderFrame(framebuffer_object_id);
 }
 
+void projectm_set_feedback_options(projectm_handle instance, uint32_t options)
+{
+    handle_to_instance(instance)->SetFeedbackOptions(options);
+}
+
 uint32_t projectm_opengl_render_frame_borrow(projectm_handle instance, uint32_t fallback_fbo)
 {
     uint32_t texture = 0;
