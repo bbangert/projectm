@@ -386,11 +386,13 @@ void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebu
 }
 
 uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
-    uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable)
+    uint32_t destination, int y, int width, int height, int* direct, double* mesh_ms, int* adaptable)
 {
     libprojectM::Renderer::FrameTrial trial{};
     trial.destination = destination;
     trial.y = y;
+    trial.width = width;
+    trial.height = height;
     uint32_t texture = 0;
     handle_to_instance(instance)->RenderFrame(fallback, &texture, &trial);
     *direct = trial.direct;

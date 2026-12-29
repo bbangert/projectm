@@ -52,7 +52,7 @@ PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, 
 /** Render once. Negative y disables direct output. When direct is false,
  * use the returned borrowed texture or the fallback FBO if zero. */
 PROJECTM_EXPORT uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
-    uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable);
+    uint32_t destination, int y, int width, int height, int* direct, double* mesh_ms, int* adaptable);
 
 #define PROJECTM_HAS_RESIZE_FEEDBACK 1
 #define PROJECTM_HAS_NEON_MESH 1

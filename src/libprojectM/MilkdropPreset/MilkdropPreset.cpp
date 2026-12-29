@@ -325,7 +325,8 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
     if (m_direct)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, trial->destination);
-        glViewport(0, trial->y, renderContext.viewportSizeX, renderContext.viewportSizeY);
+        glViewport(0, trial->y, trial->width > 0 ? trial->width : renderContext.viewportSizeX,
+                   trial->height > 0 ? trial->height : renderContext.viewportSizeY);
     }
     else
     {

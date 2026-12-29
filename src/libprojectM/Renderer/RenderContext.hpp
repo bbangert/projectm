@@ -15,6 +15,7 @@ struct FrameTrial
 {
     unsigned destination{};
     int y{-1};
+    int width{}, height{};
     bool direct{};
     double meshMs{};
     bool adaptable{};
