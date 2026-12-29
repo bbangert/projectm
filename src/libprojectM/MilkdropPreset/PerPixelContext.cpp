@@ -24,13 +24,15 @@ struct PerPixelContext::Arithmetic
 {
     using Node = prjm_eval_exptreenode_t;
     using F = PRJM_EVAL_F;
-    enum Op { Add, Sub, Mul, Div, Above, Below, Equal, Neg, Sin, Cos, Abs, Copy };
+    enum Op { Add, Sub, Mul, Div, Above, Below, Equal, Min, Max, Neg, Sin, Cos, Abs, Copy, Sqrt, Square, Atan, Select };
+    bool extended{false};
     struct Instruction
     {
         Op op;
         F* dst;
         const F* a;
         const F* b;
+        const F* alternative{};
     };
     std::vector<Instruction> code;
 
@@ -52,14 +54,29 @@ struct PerPixelContext::Arithmetic
         else if (fn == prjm_eval_func_sin) op = Sin;
         else if (fn == prjm_eval_func_cos) op = Cos;
         else if (fn == prjm_eval_func_abs) op = Abs;
+        else if (!extended) return nullptr;
+        else if (fn == prjm_eval_func_sqrt) op = Sqrt;
+        else if (fn == prjm_eval_func_sqr) op = Square;
+        else if (fn == prjm_eval_func_atan) op = Atan;
+        else if (fn == prjm_eval_func_min) op = Min;
+        else if (fn == prjm_eval_func_max) op = Max;
+        else if (fn == prjm_eval_func_if) op = Select;
         else return nullptr;
 
         auto* a = Expression(n->args[0], depth + 1);
         if (!a) return nullptr;
-        auto* b = op <= Equal ? Expression(n->args[1], depth + 1) : a;
+        auto* b = (op <= Max || op == Select) ? Expression(n->args[1], depth + 1) : a;
         if (!b) return nullptr;
         F* dst = target ? target : &n->value;
-        code.push_back({op, dst, a, b});
+        // Only pure expressions can reach this point. Both arms must
+        // compile without assignments, random calls or buffer accesses.
+        const F* alternative = nullptr;
+        if (op == Select)
+        {
+            alternative = Expression(n->args[2], depth + 1);
+            if (!alternative) return nullptr;
+        }
+        code.push_back({op, dst, a, b, alternative});
         return dst;
     }
 
@@ -103,6 +120,7 @@ struct PerPixelContext::Arithmetic
         {
             seen.insert(i.a);
             seen.insert(i.b);
+            if (i.alternative) seen.insert(i.alternative);
             if (!seen.insert(i.dst).second) varying.insert(i.dst);
         }
 
@@ -111,7 +129,8 @@ struct PerPixelContext::Arithmetic
         size_t count = 0;
         for (const auto& i : code)
         {
-            if (varying.count(i.a) || varying.count(i.b)) varying.insert(i.dst);
+            if (varying.count(i.a) || varying.count(i.b) || varying.count(i.alternative))
+                varying.insert(i.dst);
             if (varying.count(i.dst)) code[count++] = i;
             else frameCode.push_back(i);
         }
@@ -138,6 +157,14 @@ struct PerPixelContext::Arithmetic
                 case Sin: *i.dst = std::sin(static_cast<double>(a)); break;
                 case Cos: *i.dst = std::cos(static_cast<double>(a)); break;
                 case Abs: *i.dst = std::abs(a); break;
+                // Match the bundled evaluator, including negative sqrt
+                // operands and the second operand on min/max ties.
+                case Sqrt: *i.dst = std::sqrt(std::abs(static_cast<double>(a))); break;
+                case Square: *i.dst = a * a; break;
+                case Atan: *i.dst = std::atan(static_cast<double>(a)); break;
+                case Min: *i.dst = a < b ? a : b; break;
+                case Max: *i.dst = a > b ? a : b; break;
+                case Select: *i.dst = a != 0 ? b : *i.alternative; break;
                 case Copy: *i.dst = a; break;
             }
         }
@@ -232,7 +259,7 @@ void PerPixelContext::LoadPerFrameQVariables(PresetState& state, PerFrameContext
     }
 }
 
-void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants)
+void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants, bool extended)
 {
     m_arithmetic.reset();
     if (perPixelCode.empty())
@@ -263,6 +290,7 @@ void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool 
     if (accelerate)
     {
         auto arithmetic = std::make_unique<Arithmetic>();
+        arithmetic->extended = extended;
         if (arithmetic->Compile(perPixelCodeHandle))
         {
             if (invariants) arithmetic->SplitFrameCode(*this);

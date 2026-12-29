@@ -488,7 +488,7 @@ void MilkdropPreset::CompileCodeAndRunInitExpressions()
 
     // Per-vertex code
     m_perPixelContext.CompilePerPixelCode(m_state.perPixelCode, m_state.renderContext.meshArithmetic,
-                                           m_state.renderContext.meshInvariants);
+                                           m_state.renderContext.meshInvariants, m_state.renderContext.meshMath);
 
     for (int i = 0; i < CustomWaveformCount; i++)
     {

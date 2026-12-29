@@ -44,6 +44,7 @@ public:
     FrameTrial* trial{nullptr};
     bool meshArithmetic{false};
     bool meshInvariants{false};
+    bool meshMath{false};
     bool discardTiles{false};
     bool foldFlips{false};
     unsigned* flipDraws{nullptr};
