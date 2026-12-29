@@ -8,6 +8,11 @@
 namespace libprojectM {
 namespace MilkdropPreset {
 
+#if defined(__aarch64__) && defined(__ARM_NEON) && PRJM_F_SIZE == 8 && !defined(USE_GLES2)
+#define PROJECTM_NEON_PAIR 1
+struct WarpVertexParameters;
+#endif
+
 class PerPixelContext
 {
 public:
@@ -53,7 +58,11 @@ public:
      * @param perPixelCode The code to compile.
      */
     void CompilePerPixelCode(const std::string& perPixelCode, bool accelerate = false, bool invariants = false,
-                             bool extended = false);
+                             bool extended = false, bool neon = false);
+#ifdef PROJECTM_NEON_PAIR
+    bool BeginPairs(const PerFrameContext& frameContext);
+    void ExecutePair(const float input[2][4], WarpVertexParameters output[2]);
+#endif
     void BeginMesh();
 
     /**

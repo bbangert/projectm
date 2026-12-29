@@ -5,6 +5,14 @@
 
 #include <Logging.hpp>
 #include <cmath>
+#ifdef PROJECTM_NEON_PAIR
+#include "PerPixelWarp.hpp"
+#include <arm_neon.h>
+#include <unordered_map>
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#endif
 #include <vector>
 #include <unordered_set>
 extern "C" {
@@ -137,6 +145,90 @@ struct PerPixelContext::Arithmetic
         code.resize(count);
     }
 
+#ifdef PROJECTM_NEON_PAIR
+    // Slots 0..3 are coordinates, 4..13 are reset from the frame for
+    // each pair. Other slots are read-only broadcasts or local writes.
+    using V = float64x2_t;
+    struct PairInstruction { Op op; unsigned dst, a, b, alt; };
+    std::vector<PairInstruction> pairs;
+    std::vector<V> slots;
+    std::vector<std::pair<unsigned, const F*>> broadcasts;
+    V initial[10];
+
+    void CompilePairs(const PerPixelContext& p)
+    {
+        if (code.empty()) return;
+        std::unordered_set<const F*> written;
+        for (const auto& i : code) written.insert(i.dst);
+        std::unordered_map<const F*, unsigned> ids;
+        auto slot = [&](const F* ptr) {
+            return ids.emplace(ptr, static_cast<unsigned>(ids.size())).first->second;
+        };
+        for (auto ptr : {p.x, p.y, p.rad, p.ang, p.zoom, p.zoomexp, p.rot, p.warp,
+                         p.cx, p.cy, p.dx, p.dy, p.sx, p.sy})
+            slot(ptr);
+        if (ids.size() != 14) return;
+        for (const auto& i : code)
+        {
+            // An uninitialized read of a destination can depend on the
+            // last vertex. Detect aliases by address, including both arms.
+            for (auto src : {i.a, i.b, i.alternative})
+            {
+                if (!src || ids.count(src)) continue;
+                if (written.count(src))
+                {
+                    pairs.clear();
+                    return;
+                }
+                broadcasts.emplace_back(slot(src), src);
+            }
+            pairs.push_back({i.op, slot(i.dst), slot(i.a), slot(i.b),
+                             i.alternative ? slot(i.alternative) : 0});
+        }
+        slots.resize(ids.size());
+    }
+
+    void RunPair()
+    {
+        const auto zero = vdupq_n_f64(0);
+        const auto one = vdupq_n_f64(1);
+        const auto epsilon = vdupq_n_f64(0.00001);
+        auto* values = slots.data();
+        for (const auto& i : pairs)
+        {
+            const auto a = values[i.a];
+            const auto b = values[i.b];
+            auto& dst = values[i.dst];
+            switch (i.op)
+            {
+                case Add: dst = vaddq_f64(a, b); break;
+                case Sub: dst = vsubq_f64(a, b); break;
+                case Mul: dst = vmulq_f64(a, b); break;
+                case Div: {
+                    const auto small = vcltq_f64(vabsq_f64(b), epsilon);
+                    dst = vbslq_f64(small, zero, vdivq_f64(a, vbslq_f64(small, one, b)));
+                    break;
+                }
+                case Above: dst = vbslq_f64(vcgtq_f64(a, b), one, zero); break;
+                case Below: dst = vbslq_f64(vcltq_f64(a, b), one, zero); break;
+                case Equal: dst = vbslq_f64(vcltq_f64(vabdq_f64(a, b), epsilon), one, zero); break;
+                case Min: dst = vbslq_f64(vcltq_f64(a, b), a, b); break;
+                case Max: dst = vbslq_f64(vcgtq_f64(a, b), a, b); break;
+                case Neg: dst = vnegq_f64(a); break;
+                case Abs: dst = vabsq_f64(a); break;
+                case Sqrt: dst = vsqrtq_f64(vabsq_f64(a)); break;
+                case Square: dst = vmulq_f64(a, a); break;
+                case Select: dst = vbslq_f64(vceqq_f64(a, zero), values[i.alt], b); break;
+                case Copy: dst = a; break;
+                // Preserve the same libm rounding as the scalar evaluator.
+                case Sin: dst = V{std::sin(a[0]), std::sin(a[1])}; break;
+                case Cos: dst = V{std::cos(a[0]), std::cos(a[1])}; break;
+                case Atan: dst = V{std::atan(a[0]), std::atan(a[1])}; break;
+            }
+        }
+    }
+#endif
+
     static void Execute(const std::vector<Instruction>& code)
     {
         constexpr F epsilon = static_cast<F>(0.00001);
@@ -259,8 +351,9 @@ void PerPixelContext::LoadPerFrameQVariables(PresetState& state, PerFrameContext
     }
 }
 
-void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants, bool extended)
+void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants, bool extended, bool neon)
 {
+    (void)neon;
     m_arithmetic.reset();
     if (perPixelCode.empty())
     {
@@ -294,10 +387,64 @@ void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool 
         if (arithmetic->Compile(perPixelCodeHandle))
         {
             if (invariants) arithmetic->SplitFrameCode(*this);
+#ifdef PROJECTM_NEON_PAIR
+            if (neon) arithmetic->CompilePairs(*this);
+#endif
             m_arithmetic = std::move(arithmetic);
         }
     }
 }
+
+#ifdef PROJECTM_NEON_PAIR
+bool PerPixelContext::BeginPairs(const PerFrameContext& frameContext)
+{
+    if (!m_arithmetic || m_arithmetic->pairs.empty()) return false;
+    auto& program = *m_arithmetic;
+    for (auto [index, src] : program.broadcasts) program.slots[index] = vdupq_n_f64(*src);
+    int i = 0;
+    for (auto src : {frameContext.zoom, frameContext.zoomexp, frameContext.rot, frameContext.warp, frameContext.cx, frameContext.cy,
+                     frameContext.dx, frameContext.dy, frameContext.sx, frameContext.sy})
+        program.initial[i++] = vdupq_n_f64(*src);
+    return true;
+}
+
+void PerPixelContext::ExecutePair(const float input[2][4], WarpVertexParameters output[2])
+{
+    auto& program = *m_arithmetic;
+    auto* v = program.slots.data();
+    for (int i = 0; i < 4; ++i) v[i] = Arithmetic::V{double(input[0][i]), double(input[1][i])};
+    std::copy_n(program.initial, 10, v + 4);
+    program.RunPair();
+#ifdef PROJECTM_VERIFY_NEON
+    static thread_local bool reported = false;
+    if (!reported)
+    {
+        std::fputs("NEON pair executed\n", stderr);
+        reported = true;
+    }
+#endif
+    for (int lane = 0; lane < 2; ++lane)
+    {
+        output[lane] = {float(v[4][lane]), float(v[5][lane]), float(v[6][lane]), float(v[7][lane]),
+                        float(v[8][lane]), float(v[9][lane]), float(v[10][lane]), float(v[11][lane]),
+                        float(v[12][lane]), float(v[13][lane])};
+#ifdef PROJECTM_VERIFY_NEON
+        // Test builds compare every destination before narrowing to float.
+        int k = 0;
+        for (auto dst : {x, y, rad, ang}) { *dst = input[lane][k++]; }
+        k = 0;
+        for (auto dst : {zoom, zoomexp, rot, warp, cx, cy, dx, dy, sx, sy})
+            *dst = program.initial[k++][lane];
+        Arithmetic::Execute(program.code);
+        for (size_t j = 0; j < program.code.size(); ++j)
+        {
+            const double result = v[program.pairs[j].dst][lane];
+            if (std::memcmp(&result, program.code[j].dst, sizeof(result))) std::abort();
+        }
+#endif
+    }
+}
+#endif
 
 void PerPixelContext::BeginMesh()
 {

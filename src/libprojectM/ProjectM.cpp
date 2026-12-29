@@ -920,6 +920,7 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.progress = static_cast<float>(m_timeKeeper->PresetProgressA());
     ctx.fps = static_cast<float>(m_targetFps);
     ctx.frame = m_frameCount;
+    ctx.neonMesh = (m_feedbackOptions & 512) != 0;
     ctx.directClassic = (m_feedbackOptions & 256) != 0;
     ctx.meshMath = (m_feedbackOptions & 128) != 0;
     ctx.meshInvariants = (m_feedbackOptions & 64) != 0;

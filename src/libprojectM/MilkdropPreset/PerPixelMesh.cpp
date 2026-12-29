@@ -265,6 +265,14 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
 
     if (!presetState.warmUpFrame) perPixelContext.BeginMesh();
 
+#ifdef PROJECTM_NEON_PAIR
+    const bool paired = !presetState.warmUpFrame && perPixelContext.BeginPairs(perFrameContext);
+    const int count = (m_gridSizeX + 1) * (m_gridSizeY + 1);
+    // Always leave the final vertex scalar to publish all variable writes.
+    const int pairEnd = paired ? (count - 1) / 2 * 2 : 0;
+    WarpVertexParameters pair[2];
+#endif
+
     // Can't make this multithreaded as per-pixel code may use gmegabuf or regXX vars.
     int vertex = 0;
     for (int gridY = 0; gridY <= m_gridSizeY; gridY++)
@@ -275,6 +283,27 @@ void PerPixelMesh::CalculateMesh(const PresetState& presetState, const PerFrameC
             auto const& curRadiusAngle = radiusAngles[vertex];
             WarpVertexParameters values = frameValues;
 
+#ifdef PROJECTM_NEON_PAIR
+            if (vertex < pairEnd)
+            {
+                if ((vertex & 1) == 0)
+                {
+                    float input[2][4];
+                    for (int lane = 0; lane < 2; ++lane)
+                    {
+                        const auto& point = vertices[vertex + lane];
+                        const auto& polar = radiusAngles[vertex + lane];
+                        input[lane][0] = point.X() * 0.5f * presetState.renderContext.aspectX + 0.5f;
+                        input[lane][1] = point.Y() * 0.5f * presetState.renderContext.aspectY + 0.5f;
+                        input[lane][2] = polar.radius;
+                        input[lane][3] = -polar.angle;
+                    }
+                    perPixelContext.ExecutePair(input, pair);
+                }
+                values = pair[vertex & 1];
+            }
+            else
+#endif
             // Execute per-vertex/per-pixel code if the preset uses it.
             if (perPixelContext.perPixelCodeHandle && !presetState.warmUpFrame)
             {

@@ -46,6 +46,7 @@ public:
     bool meshInvariants{false};
     bool meshMath{false};
     bool directClassic{false};
+    bool neonMesh{false};
     bool discardTiles{false};
     bool foldFlips{false};
     unsigned* flipDraws{nullptr};

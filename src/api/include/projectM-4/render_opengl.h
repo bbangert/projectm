@@ -54,6 +54,7 @@ PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, 
 PROJECTM_EXPORT uint32_t projectm_render_trial(projectm_handle instance, uint32_t fallback,
     uint32_t destination, int y, int* direct, double* mesh_ms, int* adaptable);
 
+#define PROJECTM_HAS_NEON_MESH 1
 #define PROJECTM_HAS_CLASSIC_DIRECT 1
 #define PROJECTM_HAS_MESH_MATH 1
 #define PROJECTM_HAS_MESH_INVARIANTS 1
@@ -67,7 +68,8 @@ PROJECTM_EXPORT uint32_t projectm_flip_draws(projectm_handle instance);
  * 4 retain static mesh data, 8 fold Y flips into sampling, 16 discard overwritten tiles,
  * 32 accelerate per-vertex arithmetic, 64 reuse frame-invariant operations with 32,
  * 128 extend arithmetic with pure math and selection,
- * 256 allow direct classic composites with native orientation (8). Zero preserves the original pipeline. */
+ * 256 allow direct classic composites with native orientation (8),
+ * 512 pair independent FP64 vertices on AArch64 with bit 32. Zero preserves the original pipeline. */
 PROJECTM_EXPORT void projectm_set_feedback_options(projectm_handle instance, uint32_t options);
 
 #define PROJECTM_HAS_BORROWED_OUTPUT 1
