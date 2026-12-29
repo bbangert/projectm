@@ -30,7 +30,7 @@ void TextureSamplerDescriptor::Bind(GLint unit, const Shader& shader) const
     {
         m_texture->Bind(unit, m_sampler);
 
-        shader.SetUniformInt(std::string("sampler_" + m_samplerName).c_str(), unit);
+        shader.SetUniformInt((SamplerPrefix() + m_samplerName).c_str(), unit);
         // Might be setting this more than once if the texture is used with different wrap/filter modes, but this rarely happens.
         shader.SetUniformFloat4(std::string("texsize_" + m_sizeName).c_str(), {m_texture->Width(),
                                                                                m_texture->Height(),
@@ -161,6 +161,16 @@ void TextureSamplerDescriptor::TryUpdate(TextureManager& textureManager)
 
     m_texture = desc.m_texture;
     m_sampler = desc.m_sampler;
+}
+
+void TextureSamplerDescriptor::PrefixSampler(bool prefix)
+{
+    m_prefixSampler = prefix;
+}
+
+auto TextureSamplerDescriptor::SamplerPrefix() const -> std::string
+{
+    return m_prefixSampler ? "sampler_" : "";
 }
 
 } // namespace Renderer

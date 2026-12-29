@@ -351,16 +351,16 @@ void PerPixelContext::LoadPerFrameQVariables(PresetState& state, PerFrameContext
     }
 }
 
-void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool accelerate, bool invariants, bool extended, bool neon)
+void PerPixelContext::CompilePerPixelCode(const EquationCode& perPixelCode, bool accelerate, bool invariants, bool extended, bool neon)
 {
     (void)neon;
     m_arithmetic.reset();
-    if (perPixelCode.empty())
+    if (perPixelCode.Empty())
     {
         return;
     }
 
-    perPixelCodeHandle = projectm_eval_code_compile(perPixelCodeContext, perPixelCode.c_str());
+    perPixelCodeHandle = projectm_eval_code_compile(perPixelCodeContext, perPixelCode.Code().c_str());
     if (perPixelCodeHandle == nullptr)
     {
         std::string error;
@@ -371,14 +371,16 @@ void PerPixelContext::CompilePerPixelCode(const std::string& perPixelCode, bool 
         {
             error = "[PerPixelContext] Could not compile per-pixel code: ";
             error += errmsg;
-            error += "(L" + std::to_string(line) + " C" + std::to_string(col) + ")";
+            error += perPixelCode.FormatPresetLocation(line, col);
         }
         else
         {
             error = "[PerPixelContext] Could not compile per-pixel code.";
         }
-        LOG_DEBUG("[PerPixelContext] Failed per-pixel code:\n" + perPixelCode);
-        throw MilkdropCompileException(error);
+        LOG_DEBUG("[PerPixelContext] Failed per-pixel code:\n" + perPixelCode.Code());
+        // Like Milkdrop, only this code block is disabled, the preset is still used.
+        LOG_WARN(error);
+        return;
     }
     if (accelerate)
     {

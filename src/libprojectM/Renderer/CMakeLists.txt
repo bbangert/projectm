@@ -43,6 +43,7 @@ add_library(Renderer OBJECT
         BlendMode.cpp
         BlendMode.hpp
         Color.hpp
+        ColorFormat.hpp
         CopyTexture.cpp
         CopyTexture.hpp
         FileScanner.cpp
@@ -82,6 +83,8 @@ add_library(Renderer OBJECT
         TextureSamplerDescriptor.cpp
         TextureSamplerDescriptor.hpp
         TextureUV.hpp
+        TouchRenderer.cpp
+        TouchRenderer.hpp
         TransitionShaderManager.cpp
         TransitionShaderManager.hpp
         VertexArray.hpp
@@ -93,6 +96,7 @@ add_library(Renderer OBJECT
         VolumeAtlas.cpp
         VolumeAtlas.hpp
         Platform/DynamicLibrary_win32.cpp
+        Platform/DynamicLibrary_uwp.cpp
         Platform/DynamicLibrary_posix.cpp
         Platform/DynamicLibrary_emscripten.cpp
         Platform/PlatformLibraryNames.hpp

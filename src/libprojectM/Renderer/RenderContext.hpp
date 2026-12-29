@@ -23,6 +23,7 @@ struct FrameTrial
 
 class ShaderCache;
 class TextureManager;
+class TouchRenderer;
 
 /**
  * @brief Holds all global data of the current rendering context, which can change from frame to frame.
@@ -62,10 +63,13 @@ public:
     float texelOffsetX{0.0f}; //!< Horizontal texel offset in the warp shader.
     float texelOffsetY{0.0f}; //!< Vertical texel offset in the warp shader.
 
+    int targetColorBits{8}; //!< Bits per color channel of the framebuffer the frame is drawn to.
+
     TextureManager* textureManager{nullptr}; //!< Holds all loaded textures for shader access.
     ShaderCache* shaderCache{nullptr}; //!< The shader chace of this projectM instance.
 
     const std::string* presetShaderCacheDirectory{nullptr}; //!< Directory with pre-translated preset shaders. Not used if null or empty.
+    TouchRenderer* touchRenderer{nullptr}; //!< Renders interactive multi-touch waveforms into the preset framebuffer.
 };
 
 } // namespace Renderer

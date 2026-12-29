@@ -34,6 +34,7 @@
 #include <Renderer/ShaderCache.hpp>
 #include <Renderer/Texture.hpp>
 #include <Renderer/TextureManager.hpp>
+#include <Renderer/TouchRenderer.hpp>
 #include <Renderer/TransitionShaderManager.hpp>
 #include <Renderer/VertexIndexArray.hpp>
 
@@ -353,6 +354,9 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed,
         return;
     }
 
+    // Internal images are rendered with the color depth of the target framebuffer.
+    m_targetColorBits = (trial || borrowed) ? 8 : QueryColorBits(targetFramebufferObject);
+
     // Update FPS and other timer values.
     m_timeKeeper->UpdateTimers();
 
@@ -423,6 +427,7 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed,
         renderContext.trial = trial;
     }
     m_activePreset->RenderFrame(audioData, renderContext);
+    if (m_touchRenderer) m_touchRenderer->Clear();
     if (trial && trial->direct)
     {
         ++m_frameCount;
@@ -477,6 +482,38 @@ void ProjectM::RenderFrame(uint32_t targetFramebufferObject, uint32_t* borrowed,
     m_previousFrameVolume = audioData.vol;
 }
 
+auto ProjectM::QueryColorBits(uint32_t framebufferObject) -> int
+{
+#ifdef USE_GLES2
+    return 8;
+#else
+    GLint previousFramebuffer{};
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(framebufferObject));
+
+    // The default framebuffer's color buffer has a different name in OpenGL and OpenGL ES.
+#ifdef USE_GLES
+    const GLenum defaultColorBuffer = GL_BACK;
+#else
+    const GLenum defaultColorBuffer = GL_BACK_LEFT;
+#endif
+    const GLenum attachment = framebufferObject == 0 ? defaultColorBuffer : GL_COLOR_ATTACHMENT0;
+
+    // The size can only be queried if there is a color buffer.
+    GLint objectType{GL_NONE};
+    GLint redBits{};
+    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, attachment, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &objectType);
+    if (objectType != GL_NONE)
+    {
+        glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, attachment, GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE, &redBits);
+    }
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+
+    return redBits > 8 ? redBits : 8;
+#endif
+}
+
 void ProjectM::Initialize()
 {
     // Check OpenGL first before allocating any additional memory.
@@ -495,6 +532,8 @@ void ProjectM::Initialize()
     m_textureCopier = std::make_unique<Renderer::CopyTexture>();
 
     m_spriteManager = std::make_unique<UserSprites::SpriteManager>();
+
+    m_touchRenderer = std::make_unique<Renderer::TouchRenderer>();
 
     m_presetFactoryManager->initialize();
 
@@ -911,6 +950,22 @@ void ProjectM::TouchDestroyAll()
     // UNIMPLEMENTED
 }
 
+void ProjectM::AddTouchPoint(int index, float x, float y, float size, float pressure)
+{
+    if (m_touchRenderer)
+    {
+        m_touchRenderer->AddTouch(index, x, y, size, pressure);
+    }
+}
+
+void ProjectM::ClearTouchPoints()
+{
+    if (m_touchRenderer)
+    {
+        m_touchRenderer->Clear();
+    }
+}
+
 auto ProjectM::GetRenderContext() -> Renderer::RenderContext
 {
     Renderer::RenderContext ctx{};
@@ -943,9 +998,12 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
     ctx.texelOffsetX = m_texelOffsetX;
     ctx.texelOffsetY = m_texelOffsetY;
 
+    ctx.targetColorBits = m_targetColorBits;
+
     ctx.textureManager = m_textureManager.get();
     ctx.shaderCache = m_shaderCache.get();
     ctx.presetShaderCacheDirectory = &m_presetShaderCacheDirectory;
+    ctx.touchRenderer = m_touchRenderer.get();
 
     if (m_transition)
     {

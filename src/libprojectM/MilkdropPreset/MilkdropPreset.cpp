@@ -26,12 +26,54 @@
 #include "PresetFileParser.hpp"
 
 #include <Logging.hpp>
+#include <Renderer/TouchRenderer.hpp>
+
+#include <cstring>
 
 #include <array>
 #include <cctype>
 
 namespace libprojectM {
 namespace MilkdropPreset {
+
+namespace {
+
+/**
+ * @brief Returns whether 16-bit floating-point textures can be rendered to.
+ *
+ * Always true in OpenGL 3.3 and OpenGL ES 3.2. OpenGL ES 3.0 and 3.1 can only render to them with
+ * the EXT_color_buffer_float or EXT_color_buffer_half_float extension.
+ */
+#ifndef USE_GLES2
+auto CanRenderToHalfFloat() -> bool
+{
+#ifdef USE_GLES
+    if (GLAD_GL_ES_VERSION_3_2)
+    {
+        return true;
+    }
+
+    GLint extensionCount{};
+    glGetIntegerv(GL_NUM_EXTENSIONS, &extensionCount);
+    for (GLint index = 0; index < extensionCount; index++)
+    {
+        const auto* extension = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(index)));
+        if (extension != nullptr &&
+            (std::strcmp(extension, "GL_EXT_color_buffer_float") == 0 ||
+             std::strcmp(extension, "GL_EXT_color_buffer_half_float") == 0))
+        {
+            return true;
+        }
+    }
+
+    return false;
+#else
+    return true;
+#endif
+}
+
+#endif
+} // anonymous namespace
 
 MilkdropPreset::MilkdropPreset(const std::string& absoluteFilePath)
     : m_absoluteFilePath(absoluteFilePath)
@@ -71,7 +113,7 @@ void MilkdropPreset::Initialize(const Renderer::RenderContext& renderContext)
     // cannot enable vectors, including through case-insensitive EEL code.
     if (renderContext.omitUnusedVectors && m_state.mvA == 0.0f)
     {
-        auto code = m_state.perFrameInitCode + "\n" + m_state.perFrameCode;
+        auto code = m_state.perFrameInitCode.Code() + "\n" + m_state.perFrameCode.Code();
         for (auto& c : code)
         {
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -211,6 +253,9 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_isFirstFrame = true;
     }
 
+    // Use the color depth of the target framebuffer for all images of the preset.
+    UpdateColorFormat(Renderer::RenderTargetColorFormat(renderContext.targetColorBits));
+
     m_state.mainTexture = m_framebuffer.GetColorAttachmentTexture(m_previousFrameBuffer, 0);
 
     // First evaluate per-frame code
@@ -293,6 +338,12 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
         m_darkenCenter.Draw();
     }
     m_border.Draw(m_perFrameContext);
+
+    // Draw interactive finger touch waveforms into the preset FBO before compositing
+    if (renderContext.touchRenderer != nullptr)
+    {
+        renderContext.touchRenderer->Draw(audioData, renderContext);
+    }
 
     const auto* composite = m_finalComposite.CompositeShader();
     const bool nativeComposite = composite ? composite->SamplesNative() : renderContext.foldFlips;
@@ -387,6 +438,24 @@ void MilkdropPreset::PrepareOutputTexture()
     m_direct = false;
 }
 
+void MilkdropPreset::UpdateColorFormat(const Renderer::ColorFormat& colorFormat)
+{
+    // The flip texture swaps its attachment with those of the framebuffer, so all three are checked.
+    bool changed = false;
+    for (int framebufferIndex = 0; framebufferIndex < 2; framebufferIndex++)
+    {
+        changed |= m_framebuffer.SetColorAttachmentFormat(framebufferIndex, 0, colorFormat.internalFormat, colorFormat.format, colorFormat.type);
+    }
+    m_flipTexture.SetColorFormat(colorFormat);
+    m_state.blurTexture.SetColorFormat(colorFormat);
+
+    if (changed)
+    {
+        // The previous image is lost, like after resizing.
+        m_isFirstFrame = true;
+    }
+}
+
 auto MilkdropPreset::OutputTexture() const -> std::shared_ptr<Renderer::Texture>
 {
     // the composited image is always stored in the "current" framebuffer after a frame is rendered.
@@ -467,8 +536,16 @@ void MilkdropPreset::InitializePreset(PresetFileParser& parsedFile)
 {
     // Create the offscreen rendering surfaces.
 #ifndef USE_GLES2
-    // GLES 2 has neither float render targets nor a second color output for the u/v map.
-    m_motionVectorUVMap = std::make_shared<Renderer::TextureAttachment>(GL_RG16F, GL_RG, GL_FLOAT, 0, 0);
+    // The motion vector u/v map stores texture coordinates. If half floats can't be rendered to,
+    // 10 bits per coordinate are still enough for the motion vector start points.
+    if (CanRenderToHalfFloat())
+    {
+        m_motionVectorUVMap = std::make_shared<Renderer::TextureAttachment>(GL_RG16F, GL_RG, GL_FLOAT, 0, 0);
+    }
+    else
+    {
+        m_motionVectorUVMap = std::make_shared<Renderer::TextureAttachment>(GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, 0, 0);
+    }
 #endif
     m_framebuffer.CreateColorAttachment(0, 0); // Main image 1
     m_framebuffer.CreateColorAttachment(1, 0); // Main image 2
@@ -479,9 +556,9 @@ void MilkdropPreset::InitializePreset(PresetFileParser& parsedFile)
     m_state.Initialize(parsedFile);
 
     // Avoid changing the number of executions for shared/stateful expressions.
-    auto pixel = m_state.perPixelCode;
+    auto pixel = m_state.perPixelCode.Code();
     for (auto& c : pixel) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    auto frame = m_state.perFrameInitCode + "\n" + m_state.perFrameCode;
+    auto frame = m_state.perFrameInitCode.Code() + "\n" + m_state.perFrameCode.Code();
     for (auto& c : frame) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     m_adaptable = frame.find("mesh") == std::string::npos && !pixel.empty() && pixel.find("reg") == std::string::npos &&
                   pixel.find("megabuf") == std::string::npos && pixel.find("rand") == std::string::npos &&

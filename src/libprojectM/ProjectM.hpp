@@ -42,6 +42,7 @@ class CopyTexture;
 class PresetTransition;
 class Renderer;
 class TextureManager;
+class TouchRenderer;
 class ShaderCache;
 class TransitionShaderManager;
 } // namespace Renderer
@@ -267,6 +268,21 @@ public:
 
     void TouchDestroyAll();
 
+    /**
+     * @brief Adds an active finger touch point to be rendered on the next frame.
+     * @param index A stable finger/touch identifier used to select the waveform color.
+     * @param x Normalized horizontal position in [0.0, 1.0] (left to right).
+     * @param y Normalized vertical position in [0.0, 1.0] (bottom to top).
+     * @param size Normalized touch contact size (used to scale single-finger waveforms).
+     * @param pressure Normalized touch pressure.
+     */
+    void AddTouchPoint(int index, float x, float y, float size, float pressure);
+
+    /**
+     * @brief Clears all queued finger touch points.
+     */
+    void ClearTouchPoints();
+
     /// Turn on or off a lock that prevents projectM from switching to another preset
     void SetPresetLocked(bool locked);
 
@@ -421,11 +437,19 @@ private:
 
     auto GetRenderContext() -> Renderer::RenderContext;
 
+    /**
+     * @brief Returns the bits per color channel of a framebuffer's first color buffer.
+     * @param framebufferObject The framebuffer object ID, 0 for the default framebuffer.
+     * @return The number of red bits, or 8 if it can't be determined.
+     */
+    static auto QueryColorBits(uint32_t framebufferObject) -> int;
+
     uint32_t m_meshX{32};            //!< Per-point mesh horizontal resolution.
     uint32_t m_meshY{24};            //!< Per-point mesh vertical resolution.
     uint32_t m_targetFps{35};        //!< Target frames per second.
     uint32_t m_windowWidth{0};       //!< EvaluateFrameData window width. If 0, nothing is rendered.
     uint32_t m_windowHeight{0};      //!< EvaluateFrameData window height. If 0, nothing is rendered.
+    int m_targetColorBits{8};        //!< Bits per color channel of the framebuffer drawn to in the last frame
     double m_presetDuration{30.0};   //!< Preset duration in seconds.
     double m_softCutDuration{3.0};   //!< Soft cut transition time.
     double m_hardCutDuration{20.0};  //!< Time after which a hard cut can happen at the earliest.
@@ -465,6 +489,7 @@ private:
     std::unique_ptr<Renderer::PresetTransition> m_transition;                     //!< Transition effect used for blending.
     std::unique_ptr<TimeKeeper> m_timeKeeper;                                     //!< Keeps the different timers used to render and switch presets.
     std::unique_ptr<UserSprites::SpriteManager> m_spriteManager;                  //!< Manages all types of user sprites.
+    std::unique_ptr<Renderer::TouchRenderer> m_touchRenderer;                     //!< Renders interactive multi-touch waveforms into active presets.
 };
 
 } // namespace libprojectM

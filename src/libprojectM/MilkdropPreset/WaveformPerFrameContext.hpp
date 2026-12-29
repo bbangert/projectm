@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EquationCode.hpp"
+
 #include "PresetState.hpp"
 
 namespace libprojectM {
@@ -35,19 +37,19 @@ public:
 
     /**
      * @brief Compiles and runs the preset init code.
-     * @throws MilkdropCompileException Thrown if the custom wave init code couldn't be compiled.
+     * If the custom wave init code can't be compiled, a warning is logged and the code is skipped, like in Milkdrop.
      * @param perFrameInitCode The init code.
      * @param waveform The waveform this context belongs to.
      */
-    void EvaluateInitCode(const std::string& perFrameInitCode, CustomWaveform& waveform);
+    void EvaluateInitCode(const EquationCode& perFrameInitCode, CustomWaveform& waveform);
 
     /**
      * @brief Compiles the per-frame code and stores the code handle in the class.
-     * @throws MilkdropCompileException Thrown if the custom wave per-frame code couldn't be compiled.
+     * If the custom wave per-frame code can't be compiled, a warning is logged and the code is skipped, like in Milkdrop.
      * @param perFrameCode The code to compile.
      * @param waveform The waveform this context belongs to.
      */
-    void CompilePerFrameCode(const std::string& perFrameCode, const CustomWaveform& waveform);
+    void CompilePerFrameCode(const EquationCode& perFrameCode, const CustomWaveform& waveform);
 
     /**
      * @brief Executes the per-frame code with the current state.

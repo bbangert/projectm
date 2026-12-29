@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EquationCode.hpp"
+
 #include "PresetState.hpp"
 
 #include <projectm-eval.h>
@@ -54,10 +56,10 @@ public:
 
     /**
      * @brief Compiles the per-pixel code and stores the code handle in the class.
-     * @throws MilkdropCompileException Thrown if the per-pixel code couldn't be compiled.
+     * If the per-pixel code can't be compiled, a warning is logged and the code is skipped, like in Milkdrop.
      * @param perPixelCode The code to compile.
      */
-    void CompilePerPixelCode(const std::string& perPixelCode, bool accelerate = false, bool invariants = false,
+    void CompilePerPixelCode(const EquationCode& perPixelCode, bool accelerate = false, bool invariants = false,
                              bool extended = false, bool neon = false);
 #ifdef PROJECTM_NEON_PAIR
     bool BeginPairs(const PerFrameContext& frameContext);

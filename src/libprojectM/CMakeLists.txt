@@ -1,9 +1,9 @@
 add_compile_definitions(
         DATADIR_PATH="${PROJECTM_DATADIR_PATH}"
         $<IF:$<PLATFORM_ID:Darwin>,GL_SILENCE_DEPRECATION,>
-        $<IF:$<PLATFORM_ID:Windows>,NOMINMAX,>
-        $<IF:$<PLATFORM_ID:Windows>,WIN32_LEAN_AND_MEAN,>
-        $<IF:$<PLATFORM_ID:Windows>,STBI_NO_DDS,>
+        $<IF:$<OR:$<PLATFORM_ID:Windows>,$<PLATFORM_ID:WindowsStore>>,NOMINMAX,>
+        $<IF:$<OR:$<PLATFORM_ID:Windows>,$<PLATFORM_ID:WindowsStore>>,WIN32_LEAN_AND_MEAN,>
+        $<IF:$<OR:$<PLATFORM_ID:Windows>,$<PLATFORM_ID:WindowsStore>>,STBI_NO_DDS,>
         )
 
 include_directories(
@@ -100,6 +100,8 @@ if(BUILD_TESTING AND ENABLE_GLES_SMOKE_TEST)
             PROJECTM_TEST_HOOKS
             )
 endif()
+# The objects of an external projectM-Eval library can't be pulled in, it has to be linked instead.
+get_target_property(PROJECTM_EVAL_IMPORTED projectM::Eval IMPORTED)
 
 # CMake cannot combine multiple static libraries using target_link_libraries.
 # This syntax will pull in the compiled object files into the final library.
@@ -112,7 +114,7 @@ add_library(projectM
         $<TARGET_OBJECTS:hlslparser>
         $<TARGET_OBJECTS:stb_image>
         $<TARGET_OBJECTS:projectM_main>
-        $<TARGET_OBJECTS:projectM::Eval>
+        $<$<NOT:$<BOOL:${PROJECTM_EVAL_IMPORTED}>>:$<TARGET_OBJECTS:projectM::Eval>>
         $<TARGET_OBJECTS:glad_obj>
         )
 
@@ -135,6 +137,20 @@ target_link_libraries(projectM
         libprojectM::API
         ${PROJECTM_FILESYSTEM_LIBRARY}
         )
+
+if(PROJECTM_EVAL_IMPORTED)
+    if(BUILD_SHARED_LIBS)
+        target_link_libraries(projectM
+                PRIVATE
+                projectM::Eval
+                )
+    else()
+        target_link_libraries(projectM
+                PUBLIC
+                projectM::Eval
+                )
+    endif()
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     target_link_libraries(projectM
@@ -334,6 +350,10 @@ if(ENABLE_INSTALL)
             # We will just assume the build uses Boost from the default location (e.g. not a custom CMAKE_PREFIX_PATH) and
             # the library name is correct.
             set(PKGCONFIG_LIBS "${PKGCONFIG_LIBS} -lboost_filesystem")
+        endif()
+
+        if(PROJECTM_EVAL_IMPORTED AND NOT BUILD_SHARED_LIBS)
+            set(PKGCONFIG_PACKAGE_REQUIREMENTS_ALL "projectm-eval")
         endif()
 
         set(PKGCONFIG_PACKAGE_NAME "${PROJECTM_LIBRARY_BASE_OUTPUT_NAME}")

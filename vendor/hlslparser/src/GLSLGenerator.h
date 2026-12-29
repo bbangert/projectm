@@ -136,6 +136,7 @@ private:
     void OutputDeclarationAssignment(HLSLDeclaration* declaration);
     void OutputArrayElementAssignments(HLSLDeclaration* declaration);
     static int CountArrayElements(HLSLDeclaration* declaration);
+    void OutputArrayInitializerList(const HLSLType& type, HLSLExpression* expression);
     void OutputCast(const HLSLType& type);
 
     void OutputSetOutAttribute(const char* semantic, const char* resultName);
@@ -171,7 +172,7 @@ private:
 
 private:
 
-    static const int    s_numReservedWords = 9;
+    static const int    s_numReservedWords = 10;
     static const char*  s_reservedWord[s_numReservedWords];
 
     CodeWriter          m_writer;
